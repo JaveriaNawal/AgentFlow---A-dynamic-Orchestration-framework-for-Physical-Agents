@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/*
+  Design tokens. These values were sampled from the Figma screenshot
+  (green accent, dark sidebar, light screens). On 2 Dec copy the exact hex
+  codes from Figma (select a layer, open the Inspect panel) into this block.
+  Every screen uses these names, so you change them in one place only.
+  Example classes: bg-brand, text-ink, border-line, bg-sidebar.
+*/
+@theme {
+  --color-brand: #10b981;
+  --color-brand-dark: #059669;
+  --color-brand-soft: #ecfdf5;
+  --color-sidebar: #1f2d3d;
+  --color-sidebar-hover: #2a3a4d;
+  --color-sidebar-text: #94a3b8;
+  --color-landing: #021a14;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-surface: #ffffff;
+  --color-canvas: #f8fafc;
+  --color-success: #16a34a;
+  --color-danger: #dc2626;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+}
