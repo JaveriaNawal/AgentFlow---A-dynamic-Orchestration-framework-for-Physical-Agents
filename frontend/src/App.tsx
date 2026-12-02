@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import AppShell from "./components/layout/AppShell";
+import AgentsPage from "./pages/AgentsPage";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import ModelsPage from "./pages/ModelsPage";
@@ -7,7 +8,7 @@ import PlaceholderPage from "./pages/PlaceholderPage";
 import { NAV_ITEMS } from "./lib/navigation";
 
 /* Screens that are already built. Every other sidebar item shows a placeholder. */
-const BUILT = ["/", "/models"];
+const BUILT = ["/", "/models", "/agents"];
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="/models" element={<ModelsPage />} />
+        <Route path="/agents" element={<AgentsPage />} />
         {NAV_ITEMS.filter((i) => !BUILT.includes(i.path)).map((i) => (
           <Route
             key={i.path}

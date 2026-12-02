@@ -2,22 +2,43 @@
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`);
-  if (!res.ok) throw new Error(`GET ${path} failed with ${res.status}`);
-  return res.json() as Promise<T>;
+/** Turns a FastAPI error into one readable sentence. */
+function errorText(data: unknown, fallback: string): string {
+  const detail = (data as { detail?: unknown })?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    // Validation errors: [{ loc: ["body", "name"], msg: "..." }]
+    return detail
+      .map((d: { loc?: unknown[]; msg?: string }) => `${String(d.loc?.slice(-1)[0] ?? "field")}: ${d.msg ?? "invalid"}`)
+      .join(". ");
+  }
+  return fallback;
 }
 
-export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Backend is not running on the API URL.");
+  }
+  if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail ?? `POST ${path} failed with ${res.status}`);
+  if (!res.ok) throw new Error(errorText(data, `${method} ${path} failed with ${res.status}`));
   return data as T;
 }
+
+export const apiGet = <T>(path: string) => request<T>("GET", path);
+export const apiPost = <T>(path: string, body: unknown) => request<T>("POST", path, body);
+export const apiPatch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
+export const apiPut = <T>(path: string, body: unknown) => request<T>("PUT", path, body);
+export const apiDelete = (path: string) => request<void>("DELETE", path);
+
+/* ---------- Types that match the backend responses ---------- */
 
 export type Health = {
   status: "ok" | "degraded";
@@ -34,3 +55,81 @@ export type ModelTestResult = {
   completion_tokens: number;
   latency_ms: number;
 };
+
+/** GET /registry/providers */
+export type Provider = {
+  id: string;
+  name: string;
+  kind: "cloud" | "local";
+  base_url: string;
+  is_enabled: boolean;
+  has_api_key: boolean;
+  api_key_masked: string | null;
+  created_at: string;
+};
+
+/** GET /registry/models */
+export type LLMModel = {
+  id: string;
+  provider_id: string;
+  provider_name: string;
+  display_name: string;
+  model_name: string;
+  context_window: number;
+  default_temperature: number;
+  default_max_tokens: number;
+  cost_input_per_1m: string | null;
+  cost_output_per_1m: string | null;
+  is_enabled: boolean;
+  created_at: string;
+};
+
+export type ModelSummary = { id: string; display_name: string; model_name: string };
+
+export type AgentStatus = "active" | "paused" | "draft";
+
+/** GET /agents */
+export type Agent = {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  model: ModelSummary;
+  fallback_model: ModelSummary | null;
+  capabilities: string[];
+  temperature: number | null;
+  max_tokens: number | null;
+  status: AgentStatus;
+  tool_count: number;
+  created_at: string;
+};
+
+/** POST /agents */
+export type AgentCreate = {
+  name: string;
+  description: string;
+  system_prompt: string;
+  model_id: string;
+  fallback_model_id: string | null;
+  capabilities: string[];
+  temperature: number | null;
+  max_tokens: number | null;
+  status: AgentStatus;
+};
+
+/** GET /tools */
+export type Tool = {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  input_schema: Record<string, unknown>;
+  config: Record<string, unknown>;
+  timeout_seconds: number;
+  is_enabled: boolean;
+  agents: { id: string; name: string }[];
+  created_at: string;
+};
+
+/** GET /agents/{id}/tools */
+export type AgentTools = { agent_id: string; agent_name: string; tools: Tool[] };
