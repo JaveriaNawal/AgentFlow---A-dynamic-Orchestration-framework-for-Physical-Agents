@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://agentflow:agentflow@localhost:5432/agentflow"
     redis_url: str = "redis://localhost:6379/0"
 
+    # Key used to encrypt provider API keys saved in the database.
+    # Create one with:
+    # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    encryption_key: str = ""
+
     # Cloud models (OpenAI compatible endpoints)
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"

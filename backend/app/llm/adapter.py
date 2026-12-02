@@ -67,8 +67,30 @@ async def chat(
     max_tokens: int = 256,
     timeout_s: float = 60.0,
 ) -> ChatResult:
-    """Send one chat request and return the text, token counts and latency."""
-    cfg = provider_config(provider)
+    """Call a provider using the settings in backend/.env (used by the model test script)."""
+    return await chat_with(
+        provider_config(provider),
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout_s=timeout_s,
+    )
+
+
+async def chat_with(
+    cfg: ProviderConfig,
+    messages: list[dict],
+    *,
+    temperature: float = 0.2,
+    max_tokens: int = 256,
+    timeout_s: float = 60.0,
+) -> ChatResult:
+    """Send one chat request and return the text, token counts and latency.
+
+    The model registry builds `cfg` from the database, so any saved model
+    can be called the same way.
+    """
+    provider = cfg.name
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     payload = {
         "model": cfg.model,

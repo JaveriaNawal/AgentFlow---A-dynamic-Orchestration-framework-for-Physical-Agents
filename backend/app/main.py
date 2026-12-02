@@ -8,7 +8,7 @@ Then open http://localhost:8000/docs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, models
+from app.api import health, models, registry
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -25,6 +25,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(models.router)
+app.include_router(registry.router)
 
 
 @app.get("/")

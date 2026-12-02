@@ -26,7 +26,9 @@ DAILY LOGS
 - Installed vLLM 0.34.0 in Ubuntu and served Qwen2.5-3B-Instruct on port 8001
 - Tested vLLM (809 ms) and Gemini (2754 ms) through AgentFlow
 - Created the 8 database tables with SQLAlchemy and an Alembic migration, 10 tests pass
-- Problem: Alembic could not connect and could not find its settings. Fixed by starting Docker first and running Alembic from the backend folder
+- Added the model registry API: save providers and models, test any saved model
+- Provider API keys are encrypted in the database and shown masked
+- Tested a saved Ollama model through the registry (6917 ms on first load)
 
 **Ghazia**
 - Set up the project on my Fedora laptop and ran the frontend
