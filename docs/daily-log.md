@@ -1,2 +1,36 @@
 DAILY LOGS 
 
+# AgentFlow Daily Logs
+
+## 30 Nov 2026
+
+**Javeria**
+- Created the GitHub repository and the AgentFlow FYP project board
+- Set up the starter code on my Fedora laptop and pushed it to GitHub
+- Ran PostgreSQL and Redis with Docker, the FastAPI backend and the React frontend
+- Problem: Docker gave "permission denied". Fixed by adding my user to the docker group
+- Problem: git push was rejected because GitHub already had a README. Fixed by setting `pull.rebase false`, pulling and pushing again
+
+## 1 Dec 2026
+
+**Javeria**
+- Set up the lab PC: Python 3.12.10, Node.js 26.14.0, Docker 29.10.1, Ollama 0.40.19 and Ubuntu on WSL2
+- Checked the NVIDIA driver (610.88, CUDA 13.3) and the RTX 5070 Ti with 16 GB on Windows and inside Ubuntu
+- Tested Ollama llama3.1:8b (51.4 s cold start, 0.8 s warm) and Gemini 3.5 Flash-Lite (1.5 s) through AgentFlow
+- Problem: Docker could not download images on the lab network (EOF error). Fixed by retrying the pull
+- Problem: the PC clock had the wrong time zone. Fixed by setting it to UTC+05:00
+
+## 2 Dec 2026
+
+**Javeria**
+- Installed vLLM 0.34.0 in Ubuntu and served Qwen2.5-3B-Instruct on port 8001
+- Tested vLLM (809 ms) and Gemini (2754 ms) through AgentFlow
+- Created the 8 database tables with SQLAlchemy and an Alembic migration, 10 tests pass
+- Problem: Alembic could not connect and could not find its settings. Fixed by starting Docker first and running Alembic from the backend folder
+
+**Ghazia**
+- Set up the project on my Fedora laptop and ran the frontend
+- Matched the sidebar, top bar, colours and fonts to the Figma Dashboard
+- Renamed "Agent Playground" to "Playground" and added the user card to the sidebar
+- Problem: git push rejected my GitHub password. Fixed by logging in with the GitHub CLI
+
