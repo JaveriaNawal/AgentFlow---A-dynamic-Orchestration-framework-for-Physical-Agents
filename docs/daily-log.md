@@ -29,6 +29,8 @@ DAILY LOGS
 - Added the model registry API: save providers and models, test any saved model
 - Provider API keys are encrypted in the database and shown masked
 - Tested a saved Ollama model through the registry (6917 ms on first load)
+- Added the agent registry API and the tool registry API
+- Added 3 built in tools (calculator, current time, word count) and 2 sample agents, 27 tests pass
 
 **Ghazia**
 - Set up the project on my Fedora laptop and ran the frontend
