@@ -24,13 +24,15 @@ export type NavItem = {
   stage: string;
 };
 
-export type NavGroup = { title: string; items: NavItem[] };
+/** hidden: the group has routes but is not listed in the sidebar. */
+export type NavGroup = { title: string; items: NavItem[]; hidden?: boolean };
 
 /**
  * One list drives the sidebar and the routes, so they never get out of sync.
  * Groups follow the Figma sidebar. Integrations is merged into Models & Resources
  * and Simulations into Evaluations, as decided in the completion plan.
- * Check the item order against Figma on 2 Dec and reorder here if needed.
+ * The order was checked against Figma on 2 Dec. Profile opens from the user
+ * card at the bottom of the sidebar, as in Figma, so its group is hidden.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -50,7 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Test",
     items: [
-      { label: "Agent Playground", path: "/playground", icon: MessageSquare, stage: "Stage 3" },
+      { label: "Playground", path: "/playground", icon: MessageSquare, stage: "Stage 3" },
       { label: "Evaluations", path: "/evaluations", icon: FlaskConical, stage: "Stage 8" },
     ],
   },
@@ -63,6 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: "Account",
+    hidden: true,
     items: [{ label: "Profile", path: "/profile", icon: User, stage: "Stage 3" }],
   },
 ];
