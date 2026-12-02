@@ -33,4 +33,6 @@ DAILY LOGS
 - Matched the sidebar, top bar, colours and fonts to the Figma Dashboard
 - Renamed "Agent Playground" to "Playground" and added the user card to the sidebar
 - Problem: git push rejected my GitHub password. Fixed by logging in with the GitHub CLI
+- Added reusable UI components: Button, Card, Badge, form fields, Table and Panel
+- Built the Models & Resources screen with provider keys and the fallback chain
 
