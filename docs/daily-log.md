@@ -39,4 +39,5 @@ DAILY LOGS
 - Problem: git push rejected my GitHub password. Fixed by logging in with the GitHub CLI
 - Added reusable UI components: Button, Card, Badge, form fields, Table and Panel
 - Built the Models & Resources screen with provider keys and the fallback chain
-
+- Built the Agents screen with the create agent form, tool selection and status change
+- Connected the Models and Agents screens to the real API, so agents created in the UI are saved
