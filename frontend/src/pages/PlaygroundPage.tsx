@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Bot, Cpu, RotateCcw, Send, User, Wrench } from "lucide-react";
+import { Bot, RotateCcw, Send, User } from "lucide-react";
 import { Badge, Button, Card, Field, Select, TextArea } from "../components/ui";
-import { apiGet, apiPost, type Agent, type ChatMessage, type Run, type RunStep } from "../lib/api";
+import RunSteps from "../components/runs/RunSteps";
+import { apiGet, apiPost, type Agent, type ChatMessage, type Run } from "../lib/api";
 
 /** The backend accepts at most 20 earlier messages as history. */
 const MAX_HISTORY = 20;
@@ -156,11 +157,7 @@ export default function PlaygroundPage() {
               <Metric label="Time" value={`${(lastRun.latency_ms / 1000).toFixed(1)} s`} />
               <Metric label="Tokens" value={lastRun.prompt_tokens + lastRun.completion_tokens} />
             </div>
-            <ol className="space-y-3">
-              {lastRun.steps.map((s) => (
-                <StepItem key={s.step_index} step={s} />
-              ))}
-            </ol>
+            <RunSteps steps={lastRun.steps} />
           </div>
         )}
       </Card>
@@ -194,37 +191,5 @@ function Metric({ label, value }: { label: string; value: ReactNode }) {
       <p className="text-xs text-muted">{label}</p>
       <div className="mt-1 text-sm font-medium">{value}</div>
     </div>
-  );
-}
-
-function StepItem({ step }: { step: RunStep }) {
-  const isTool = step.step_type === "tool_call";
-  const ok = step.status === "succeeded";
-  const toolCalls = (step.output.tool_calls ?? []) as { name: string }[];
-  const tokens = (step.prompt_tokens ?? 0) + (step.completion_tokens ?? 0);
-
-  return (
-    <li className="rounded-lg border border-line p-3 text-sm">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 font-medium">
-          {isTool ? <Wrench size={15} className="text-muted" /> : <Cpu size={15} className="text-muted" />}
-          {step.step_index}. {isTool ? `Tool: ${String(step.input.tool)}` : `Model: ${String(step.input.model)}`}
-        </span>
-        <Badge tone={ok ? "green" : "red"}>{step.status}</Badge>
-      </div>
-      <p className="text-xs text-muted">
-        {step.latency_ms} ms{!isTool && tokens > 0 ? ` · ${tokens} tokens` : ""}
-      </p>
-
-      {isTool && (
-        <pre className="mt-2 overflow-auto rounded bg-canvas p-2 font-mono text-xs whitespace-pre-wrap">
-          {`in:  ${JSON.stringify(step.input.arguments)}\nout: ${ok ? JSON.stringify(step.output.output) : step.error}`}
-        </pre>
-      )}
-      {!isTool && toolCalls.length > 0 && (
-        <p className="mt-1 text-xs">Asked for: {toolCalls.map((c) => c.name).join(", ")}</p>
-      )}
-      {!isTool && !ok && step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
-    </li>
   );
 }
