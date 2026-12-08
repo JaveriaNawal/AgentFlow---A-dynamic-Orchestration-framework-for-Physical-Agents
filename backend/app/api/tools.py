@@ -7,6 +7,7 @@ Routes:
     GET    /tools/{id}                one tool
     PATCH  /tools/{id}                change a tool or disable it
     DELETE /tools/{id}                remove a tool that no run has used yet
+    POST   /tools/{id}/run            run a tool once with given inputs
     GET    /agents/{id}/tools         tools an agent may use
     PUT    /agents/{id}/tools         replace the list of tools an agent may use
 """
@@ -28,10 +29,13 @@ from app.schemas.tools import (
     BuiltinToolOut,
     ToolCreate,
     ToolOut,
+    ToolRunOut,
+    ToolRunRequest,
     ToolUpdate,
     _check_config,
 )
 from app.tools.builtin import BUILTIN_TOOLS
+from app.tools.executor import ToolSpec, execute_tool
 
 router = APIRouter(tags=["tools"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -119,6 +123,27 @@ async def update_tool(tool_id: uuid.UUID, body: ToolUpdate, session: SessionDep)
     await session.commit()
     session.expunge(tool)
     return _tool_out(await _get_tool(session, tool_id))
+
+
+def tool_spec(tool: Tool) -> ToolSpec:
+    """Copy a tools table row into what the executor needs."""
+    return ToolSpec(
+        name=tool.name,
+        source=tool.source,
+        input_schema=tool.input_schema or {},
+        config=tool.config or {},
+        timeout_seconds=tool.timeout_seconds,
+    )
+
+
+@router.post("/tools/{tool_id}/run", response_model=ToolRunOut)
+async def run_tool(tool_id: uuid.UUID, body: ToolRunRequest, session: SessionDep):
+    """Run a tool once with the given inputs (for testing tools by hand)."""
+    tool = await _get_tool(session, tool_id)
+    if not tool.is_enabled:
+        raise HTTPException(status_code=400, detail="This tool is disabled")
+    result = await execute_tool(tool_spec(tool), body.arguments)
+    return result.to_dict()
 
 
 @router.delete("/tools/{tool_id}", status_code=204)

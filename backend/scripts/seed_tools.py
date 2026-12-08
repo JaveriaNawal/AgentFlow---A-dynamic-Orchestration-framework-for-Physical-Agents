@@ -1,4 +1,6 @@
-"""Register the 3 built in tools and give them to the General Assistant agent.
+"""Register the built in tools and give the 3 agent tools to the General Assistant.
+
+wait_seconds is registered too, but only for testing timeouts, so no agent gets it.
 
 Run from the backend folder AFTER scripts.seed_agents (safe to run again):
     python -m scripts.seed_tools
@@ -11,7 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import Agent, Tool
 from app.db.session import SessionLocal
-from app.tools.builtin import BUILTIN_TOOLS
+from app.tools.builtin import AGENT_DEFAULT_TOOLS, BUILTIN_TOOLS
 
 
 async def main() -> None:
@@ -42,7 +44,7 @@ async def main() -> None:
             print("Agent 'General Assistant' not found. Run python -m scripts.seed_agents first")
         else:
             for tool in tools:
-                if tool not in agent.tools:
+                if tool.name in AGENT_DEFAULT_TOOLS and tool not in agent.tools:
                     agent.tools.append(tool)
             print(f"General Assistant may now use: {', '.join(t.name for t in agent.tools)}")
         await session.commit()

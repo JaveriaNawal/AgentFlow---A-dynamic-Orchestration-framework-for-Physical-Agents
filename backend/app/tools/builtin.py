@@ -75,6 +75,18 @@ def word_count(text: str) -> dict:
     return {"words": len(text.split()), "characters": len(text)}
 
 
+# ---------- wait (for testing timeouts) ----------
+
+def wait_seconds(seconds: float) -> dict:
+    """Wait, then return. Used to test tool timeouts and failure recovery."""
+    import time
+
+    if not 0 <= seconds <= 60:
+        raise ValueError("seconds must be between 0 and 60")
+    time.sleep(seconds)
+    return {"waited_seconds": seconds}
+
+
 # ---------- catalog ----------
 
 BUILTIN_TOOLS: dict[str, BuiltinTool] = {
@@ -117,5 +129,20 @@ BUILTIN_TOOLS: dict[str, BuiltinTool] = {
             },
             function=word_count,
         ),
+        BuiltinTool(
+            name="wait_seconds",
+            description="Wait for a number of seconds. Only for testing timeouts, not for agents.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "seconds": {"type": "number", "description": "Between 0 and 60"}
+                },
+                "required": ["seconds"],
+            },
+            function=wait_seconds,
+        ),
     ]
 }
+
+# Tools the seed script gives to the sample agents (wait_seconds is for tests only).
+AGENT_DEFAULT_TOOLS = ["calculator", "get_current_time", "word_count"]

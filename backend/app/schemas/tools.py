@@ -99,6 +99,18 @@ class BuiltinToolOut(BaseModel):
     input_schema: dict
 
 
+class ToolRunRequest(BaseModel):
+    arguments: dict = Field(default_factory=dict)
+
+
+class ToolRunOut(BaseModel):
+    tool: str
+    ok: bool
+    output: dict | list | str | int | float | bool | None
+    error: str | None
+    latency_ms: int
+
+
 class AgentToolsUpdate(BaseModel):
     tool_ids: list[uuid.UUID]
 
