@@ -74,6 +74,9 @@ DAILY LOGS
 - Problem: workflow runs showed 0 tokens, because they did not add up their agents' tokens. Fixed, so parent runs now count the planner, every agent task and the combining step
 - Problem: the restaurant team answered 2350 and then 7650 instead of 2550 PKR. The Waiter wrote its own subtotals, and the next agent treated them as prices and multiplied again. Fixed by telling the aggregator which results are final and by passing exact tool results to the tasks that depend on them
 - Restaurant team now answers 2550 PKR
+- Added agent groups (/agent-groups) with sequential, parallel and hierarchical coordination. In a hierarchical group the lead agent plans among its members
+- Problem: the restaurant team answered 2350 and then 7650 instead of 2550 PKR. The Waiter wrote its own totals, and the other agents trusted them. Fixed by telling the aggregator which results are final and by passing exact tool results to the tasks that depend on them
+- Restaurant team now answers 2550 PKR in 13.6 s with 2259 + 270 tokens. 106 tests pass
 
 
 **Ghazia**
