@@ -63,6 +63,8 @@ Split the user's request into the fewest tasks needed, from 1 to {max_tasks}.
 - Check which tools each agent has. When part of the request needs a tool, give that part to an agent that has it.
 - Never let an agent do maths in its head. Put a calculation in its own task for an agent with the calculator,
   and make it depend on the tasks that find its numbers.
+- The calculation task must list every number the user asked for. For example, "how many people do 2 dishes serve
+  and what do they cost" needs both the number of people and the total price calculated.
 - If one agent can do the whole request with its own tools, return exactly one task.
 Reply with JSON only, in this format:
 {{"tasks": [{{"id": "t1", "description": "...", "capability": "...", "depends_on": []}}]}}"""
