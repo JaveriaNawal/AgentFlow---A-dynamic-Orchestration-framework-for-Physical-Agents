@@ -74,8 +74,12 @@ async def run_single_agent(
     message: str,
     history: list[dict] | None = None,
     user_id: uuid.UUID | None = None,
+    mode: str = "single_agent",
 ) -> uuid.UUID:
-    """Run one chat turn with an agent. Returns the id of the saved run."""
+    """Run one chat turn with an agent. Returns the id of the saved run.
+
+    The orchestrator also uses this for each task, with mode="orchestrated_task".
+    """
     agent = await _load_agent(session, agent_id)
 
     # ---- Models: main first, then the fallback ----
@@ -112,7 +116,7 @@ async def run_single_agent(
     run = Run(
         user_id=user_id,
         agent_id=agent.id,
-        mode="single_agent",
+        mode=mode,
         input=message,
         status="running",
     )
