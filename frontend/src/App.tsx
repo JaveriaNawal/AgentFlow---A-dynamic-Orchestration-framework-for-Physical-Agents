@@ -4,11 +4,13 @@ import AgentsPage from "./pages/AgentsPage";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import ModelsPage from "./pages/ModelsPage";
+import PlaygroundPage from "./pages/PlaygroundPage";
+import ToolsPage from "./pages/ToolsPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import { NAV_ITEMS } from "./lib/navigation";
 
 /* Screens that are already built. Every other sidebar item shows a placeholder. */
-const BUILT = ["/", "/models", "/agents"];
+const BUILT = ["/", "/models", "/agents", "/tools", "/playground"];
 
 export default function App() {
   return (
@@ -18,6 +20,8 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="/models" element={<ModelsPage />} />
         <Route path="/agents" element={<AgentsPage />} />
+        <Route path="/tools" element={<ToolsPage />} />
+        <Route path="/playground" element={<PlaygroundPage />} />
         {NAV_ITEMS.filter((i) => !BUILT.includes(i.path)).map((i) => (
           <Route
             key={i.path}

@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { LogOut, Network, Search, Settings } from "lucide-react";
 import { NAV_GROUPS } from "../../lib/navigation";
+import { clearLogin, currentUser } from "../../lib/api";
 
 /*
   Dark sidebar as in the Figma Dashboard frame:
@@ -9,6 +10,15 @@ import { NAV_GROUPS } from "../../lib/navigation";
 */
 export default function Sidebar() {
   const navigate = useNavigate();
+  const user = currentUser();
+  const initials = user
+    ? user.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()
+    : "?";
+
+  function logout() {
+    clearLogin();
+    navigate("/login");
+  }
 
   return (
     <aside className="flex w-64 shrink-0 flex-col bg-sidebar text-white">
@@ -59,19 +69,19 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* User card. The name comes from the login in Stage 2; this is sample text for now. */}
+      {/* User card: the signed in user from the login token. */}
       <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold">
-          DU
+          {initials}
         </div>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-sm font-medium">Demo User</p>
-          <p className="truncate text-xs text-sidebar-text">Administrator</p>
+          <p className="truncate text-sm font-medium">{user ? user.full_name : "Not signed in"}</p>
+          <p className="truncate text-xs capitalize text-sidebar-text">{user ? user.role : "guest"}</p>
         </div>
         <Link to="/profile" className="rounded-md p-1 text-sidebar-text hover:text-white" aria-label="Profile and settings">
           <Settings size={17} />
         </Link>
-        <button onClick={() => navigate("/login")} className="rounded-md p-1 text-sidebar-text hover:text-white" aria-label="Log out">
+        <button onClick={logout} className="rounded-md p-1 text-sidebar-text hover:text-white" aria-label={user ? "Log out" : "Sign in"}>
           <LogOut size={17} />
         </button>
       </div>
