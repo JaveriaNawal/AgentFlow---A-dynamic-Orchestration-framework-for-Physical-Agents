@@ -58,3 +58,6 @@ DAILY LOGS
 - Added the MCP server registry: connect servers by command (stdio) or URL (Streamable HTTP)
 - The demo MCP server was online with 3 tools over both stdio and Streamable HTTP
 - Discovered its tools and saved them in the tool registry (demo__add_numbers, demo__menu_lookup, demo__reverse_text), 58 tests pass
+- MCP tools now run through the tool executor, and agents can use them in chat
+- Created a Waiter agent with the demo__menu_lookup MCP tool: "The chicken karahi costs 1800 PKR and is spicy." (8.2 s)
+- Added managed MCP servers: AgentFlow serves its own built in tools over MCP and starts or stops them from the API, 64 tests pass
