@@ -27,3 +27,6 @@ Thumbs.db
 *.sqlite3
 models/
 checkpoints/
+
+# Managed MCP servers (process ids and logs)
+.managed_mcp/

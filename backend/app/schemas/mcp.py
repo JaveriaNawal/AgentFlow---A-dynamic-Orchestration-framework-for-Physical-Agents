@@ -47,6 +47,16 @@ class McpServerUpdate(BaseModel):
     is_enabled: bool | None = None
 
 
+class ManagedServerCreate(BaseModel):
+    """Make a new MCP server from AgentFlow's own built in tools."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=SERVER_NAME_PATTERN)
+    description: str = ""
+    tool_ids: list[uuid.UUID] = Field(min_length=1)
+
+
 class McpServerOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -63,6 +73,7 @@ class McpServerOut(BaseModel):
     tool_count: int
     is_enabled: bool
     is_managed: bool
+    running: bool | None  # only for managed servers: is its process running?
     created_at: datetime
 
 

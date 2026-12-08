@@ -65,6 +65,35 @@ def test_slow_tool_is_stopped_at_the_timeout():
 
 
 def test_unknown_source_is_refused():
-    result = run(ToolSpec(name="x", source="mcp"), {})
+    result = run(ToolSpec(name="x", source="ftp"), {})
     assert not result.ok
     assert "cannot run yet" in result.error
+
+
+def test_mcp_tool_without_server_is_refused():
+    result = run(ToolSpec(name="demo__add", source="mcp"), {})
+    assert not result.ok
+    assert "no server attached" in result.error
+
+
+def test_mcp_tool_is_called_on_its_server(monkeypatch):
+    from app.mcp import client
+
+    calls = []
+
+    async def fake_call_tool(server, tool_name, arguments, timeout_s=30):
+        calls.append((server.name, tool_name, arguments))
+        return client.McpCallResult(ok=True, output={"found": True, "price_pkr": 1800})
+
+    monkeypatch.setattr(client, "call_tool", fake_call_tool)
+    server = client.ServerSpec(name="demo", transport="stdio", command="python")
+    spec = ToolSpec(
+        name="demo__menu_lookup",
+        source="mcp",
+        input_schema={"type": "object", "properties": {"dish": {"type": "string"}}, "required": ["dish"]},
+        config={"mcp_tool": "menu_lookup"},
+        mcp_server=server,
+    )
+    result = run(spec, {"dish": "chicken karahi"})
+    assert result.ok and result.output["price_pkr"] == 1800
+    assert calls == [("demo", "menu_lookup", {"dish": "chicken karahi"})]

@@ -17,7 +17,8 @@ from app.agents.loop import ModelChoice, StepRecord, run_agent_loop
 from app.api.registry import _api_key_for
 from app.db.models import Agent, LLMModel, Run, RunStep, Tool
 from app.llm.adapter import ProviderConfig, chat_with
-from app.tools.executor import ToolResult, ToolSpec, execute_tool
+from app.tools.executor import ToolResult, execute_tool
+from app.tools.specs import build_tool_specs
 
 
 def _tool_definition(tool: Tool) -> dict:
@@ -88,20 +89,15 @@ async def run_single_agent(
     if not models:
         raise HTTPException(status_code=400, detail="This agent has no usable model")
 
-    # ---- Tools the agent may use ----
-    tools = {t.name: t for t in agent.tools if t.is_enabled}
+    # ---- Tools the agent may use (built in, http and MCP tools) ----
+    enabled = [t for t in agent.tools if t.is_enabled]
+    specs = await build_tool_specs(session, enabled)
+    tools = {t.name: t for t in enabled if t.name in specs}
 
     async def run_tool(name: str, arguments: dict) -> ToolResult:
-        tool = tools.get(name)
-        if tool is None:
+        spec = specs.get(name)
+        if spec is None:
             return ToolResult(tool=name, ok=False, error=f"Tool '{name}' is not allowed for this agent")
-        spec = ToolSpec(
-            name=tool.name,
-            source=tool.source,
-            input_schema=tool.input_schema or {},
-            config=tool.config or {},
-            timeout_seconds=tool.timeout_seconds,
-        )
         return await execute_tool(spec, arguments)
 
     # ---- Conversation ----

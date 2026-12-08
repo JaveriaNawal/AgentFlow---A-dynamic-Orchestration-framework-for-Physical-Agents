@@ -9,8 +9,14 @@ Routes (all under /mcp/servers):
     POST   /mcp/servers/{id}/check        connect and count its tools (health check)
     POST   /mcp/servers/{id}/discover     save its tools in the tool registry
     GET    /mcp/servers/{id}/tools        the registry tools that came from this server
+    POST   /mcp/servers/managed           make a new MCP server from AgentFlow's built in tools
+    POST   /mcp/servers/{id}/start        start a managed server
+    POST   /mcp/servers/{id}/stop         stop a managed server
+
+For managed servers, `args` holds the names of the built in tools they offer.
 """
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated
@@ -20,11 +26,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import McpServer, RunStep, Tool
+from app.tools.builtin import BUILTIN_TOOLS
 from app.db.session import get_session
+from app.mcp import managed
 from app.mcp.client import ServerSpec, list_tools
 from app.mcp.naming import registry_tool_name, safe_input_schema
 from app.schemas.mcp import (
     DiscoverOut,
+    ManagedServerCreate,
     McpServerCreate,
     McpServerOut,
     McpServerUpdate,
@@ -67,6 +76,7 @@ def _server_out(s: McpServer) -> McpServerOut:
         tool_count=s.tool_count,
         is_enabled=s.is_enabled,
         is_managed=s.is_managed,
+        running=managed.is_running(s.name) if s.is_managed else None,
         created_at=s.created_at,
     )
 
@@ -162,6 +172,8 @@ async def delete_server(server_id: uuid.UUID, session: SessionDep):
                 status_code=409,
                 detail=f"Its tools were used in {used} run steps. Disable the server instead",
             )
+    if server.is_managed:
+        await asyncio.to_thread(managed.stop, server.name)
     for tool in tools:
         await session.delete(tool)
     await session.delete(server)
@@ -234,3 +246,80 @@ async def discover_tools(server_id: uuid.UUID, session: SessionDep):
 async def server_tools(server_id: uuid.UUID, session: SessionDep):
     await _get_server(session, server_id)
     return [_tool_out(t) for t in await _server_tools(session, server_id)]
+
+
+# ---------- Managed servers (made by AgentFlow) ----------
+
+def _port_of(server: McpServer) -> int | None:
+    try:
+        return int((server.url or "").rsplit(":", 1)[1].split("/")[0])
+    except (IndexError, ValueError):
+        return None
+
+
+@router.post("/managed", response_model=McpServerOut, status_code=201)
+async def create_managed_server(body: ManagedServerCreate, session: SessionDep):
+    if await session.scalar(select(McpServer).where(McpServer.name == body.name)):
+        raise HTTPException(status_code=409, detail=f"An MCP server called '{body.name}' already exists")
+    rows = await session.scalars(select(Tool).where(Tool.id.in_(body.tool_ids)))
+    tools = rows.all()
+    if len(tools) != len(set(body.tool_ids)):
+        raise HTTPException(status_code=404, detail="Some tools were not found")
+    functions = []
+    for tool in tools:
+        function = (tool.config or {}).get("function")
+        if tool.source != "builtin" or function not in BUILTIN_TOOLS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Only built in tools can be served for now. '{tool.name}' is a {tool.source} tool",
+            )
+        functions.append(function)
+
+    others = await session.scalars(select(McpServer).where(McpServer.is_managed.is_(True)))
+    taken = {p for p in (_port_of(s) for s in others.all()) if p}
+    try:
+        port = managed.pick_free_port(taken)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    server = McpServer(
+        name=body.name,
+        description=body.description or f"AgentFlow tools: {', '.join(functions)}",
+        transport="streamable_http",
+        url=f"http://127.0.0.1:{port}/mcp",
+        args=functions,
+        is_managed=True,
+        status="offline",
+    )
+    session.add(server)
+    await session.commit()
+    await session.refresh(server)
+    return _server_out(server)
+
+
+@router.post("/{server_id}/start", response_model=McpServerOut)
+async def start_managed_server(server_id: uuid.UUID, session: SessionDep):
+    server = await _get_server(session, server_id)
+    if not server.is_managed:
+        raise HTTPException(status_code=400, detail="Only servers made by AgentFlow can be started here")
+    port = _port_of(server)
+    try:
+        await asyncio.to_thread(managed.start, server.name, port, list(server.args or []))
+    except RuntimeError as exc:
+        server.status, server.last_error = "offline", str(exc)
+        await session.commit()
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    await _check(session, server)  # connect once to confirm it answers
+    return _server_out(server)
+
+
+@router.post("/{server_id}/stop", response_model=McpServerOut)
+async def stop_managed_server(server_id: uuid.UUID, session: SessionDep):
+    server = await _get_server(session, server_id)
+    if not server.is_managed:
+        raise HTTPException(status_code=400, detail="Only servers made by AgentFlow can be stopped here")
+    await asyncio.to_thread(managed.stop, server.name)
+    server.status, server.last_error = "offline", None
+    await session.commit()
+    await session.refresh(server)
+    return _server_out(server)

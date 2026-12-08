@@ -35,7 +35,8 @@ from app.schemas.tools import (
     _check_config,
 )
 from app.tools.builtin import BUILTIN_TOOLS
-from app.tools.executor import ToolSpec, execute_tool
+from app.tools.executor import execute_tool
+from app.tools.specs import build_tool_specs
 
 router = APIRouter(tags=["tools"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -125,24 +126,16 @@ async def update_tool(tool_id: uuid.UUID, body: ToolUpdate, session: SessionDep)
     return _tool_out(await _get_tool(session, tool_id))
 
 
-def tool_spec(tool: Tool) -> ToolSpec:
-    """Copy a tools table row into what the executor needs."""
-    return ToolSpec(
-        name=tool.name,
-        source=tool.source,
-        input_schema=tool.input_schema or {},
-        config=tool.config or {},
-        timeout_seconds=tool.timeout_seconds,
-    )
-
-
 @router.post("/tools/{tool_id}/run", response_model=ToolRunOut)
 async def run_tool(tool_id: uuid.UUID, body: ToolRunRequest, session: SessionDep):
     """Run a tool once with the given inputs (for testing tools by hand)."""
     tool = await _get_tool(session, tool_id)
     if not tool.is_enabled:
         raise HTTPException(status_code=400, detail="This tool is disabled")
-    result = await execute_tool(tool_spec(tool), body.arguments)
+    spec = (await build_tool_specs(session, [tool])).get(tool.name)
+    if spec is None:
+        raise HTTPException(status_code=400, detail="The MCP server of this tool is disabled or missing")
+    result = await execute_tool(spec, body.arguments)
     return result.to_dict()
 
 

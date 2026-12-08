@@ -3,6 +3,7 @@
 - builtin tools run in a separate Python process. If the tool takes longer than
   its timeout, the process is stopped, so a stuck tool can never freeze AgentFlow.
 - http tools call their URL with the same timeout.
+- mcp tools are called on their MCP server with the same timeout.
 - Inputs are checked against the tool's input schema before anything runs.
 
 The executor never raises for tool problems. It returns ok=False with an error
@@ -26,10 +27,11 @@ class ToolSpec:
     """Everything the executor needs, copied from a row of the tools table."""
 
     name: str
-    source: str  # builtin or http
+    source: str  # builtin, http or mcp
     input_schema: dict = field(default_factory=dict)
     config: dict = field(default_factory=dict)
     timeout_seconds: int = 30
+    mcp_server: object | None = None  # a ServerSpec, only for mcp tools
 
 
 @dataclass
@@ -169,6 +171,20 @@ async def _run_http(spec: ToolSpec, arguments: dict) -> tuple[str, object]:
     return "ok", body
 
 
+# ---------- mcp tools ----------
+
+async def _run_mcp(spec: ToolSpec, arguments: dict) -> tuple[str, object]:
+    from app.mcp.client import call_tool
+
+    if spec.mcp_server is None:
+        return "error", "This MCP tool has no server attached"
+    tool_name = spec.config.get("mcp_tool", spec.name)
+    result = await call_tool(spec.mcp_server, tool_name, arguments, timeout_s=spec.timeout_seconds)
+    if result.ok:
+        return "ok", result.output
+    return "error", result.error
+
+
 # ---------- Public entry point ----------
 
 async def execute_tool(spec: ToolSpec, arguments: dict | None) -> ToolResult:
@@ -193,6 +209,8 @@ async def execute_tool(spec: ToolSpec, arguments: dict | None) -> ToolResult:
         status, payload = await _run_builtin(spec, arguments)
     elif spec.source == "http":
         status, payload = await _run_http(spec, arguments)
+    elif spec.source == "mcp":
+        status, payload = await _run_mcp(spec, arguments)
     else:
         return finish(False, error=f"Tools from source '{spec.source}' cannot run yet")
 
