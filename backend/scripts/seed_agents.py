@@ -15,7 +15,12 @@ SAMPLES = [
     {
         "name": "General Assistant",
         "description": "Answers general questions in short, clear sentences",
-        "system_prompt": "You are a helpful assistant. Answer clearly and briefly.",
+        "system_prompt": (
+            "You are a helpful assistant. You have tools and you must use them when they fit. "
+            "For any date or time question, call get_current_time (use Asia/Karachi if no place is given). "
+            "For any maths, call calculator. To count words, call word_count. "
+            "Never say you cannot know the time. Answer clearly and briefly."
+        ),
         "capabilities": ["general", "qa"],
         "main": "ollama",
         "fallback": "gemini",

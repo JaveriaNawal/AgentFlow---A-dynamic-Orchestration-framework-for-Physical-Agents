@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 # Field names such as model_name start with "model_", which Pydantic reserves
 # by default. protected_namespaces=() allows them.
 _config = ConfigDict(protected_namespaces=())
+# Edit requests refuse unknown fields, so a field sent by mistake gives a clear 422 error.
+_update_config = ConfigDict(protected_namespaces=(), extra="forbid")
 
 
 # ---------- Providers ----------
@@ -25,7 +27,7 @@ class ProviderCreate(BaseModel):
 
 
 class ProviderUpdate(BaseModel):
-    model_config = _config
+    model_config = _update_config
 
     kind: Literal["cloud", "local"] | None = None
     base_url: str | None = Field(default=None, pattern=r"^https?://")
@@ -63,7 +65,7 @@ class ModelCreate(BaseModel):
 
 
 class ModelUpdate(BaseModel):
-    model_config = _config
+    model_config = _update_config
 
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     model_name: str | None = Field(default=None, min_length=1, max_length=120)

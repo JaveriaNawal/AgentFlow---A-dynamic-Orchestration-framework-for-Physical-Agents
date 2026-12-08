@@ -28,3 +28,8 @@ def test_name_is_required_and_not_too_short():
 def test_update_only_contains_sent_fields():
     update = AgentUpdate(status="paused")
     assert update.model_dump(exclude_unset=True) == {"status": "paused"}
+
+
+def test_update_refuses_unknown_fields():
+    with pytest.raises(ValidationError):
+        AgentUpdate(message="What time is it?")

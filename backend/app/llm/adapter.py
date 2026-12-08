@@ -1,12 +1,12 @@
 """One adapter for every model provider.
 
 OpenAI, Google Gemini, Ollama and vLLM all accept the OpenAI chat completions
-format. So one function can call any of them. Later stages add tool calling,
-retries and fallback on top of this file.
+format. So one function can call any of them, with or without tools.
 """
 
+import json
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 import httpx
 
@@ -24,6 +24,25 @@ class ProviderConfig:
 
 
 @dataclass
+class ToolCall:
+    """A tool the model asked to run."""
+
+    id: str
+    name: str
+    arguments: dict
+    raw_arguments: str = ""
+    parse_error: str | None = None  # set when the model sent arguments that are not valid JSON
+
+    def to_openai(self) -> dict:
+        """The same call in the format the model expects back in the conversation."""
+        return {
+            "id": self.id,
+            "type": "function",
+            "function": {"name": self.name, "arguments": self.raw_arguments or json.dumps(self.arguments)},
+        }
+
+
+@dataclass
 class ChatResult:
     provider: str
     model: str
@@ -31,6 +50,8 @@ class ChatResult:
     prompt_tokens: int
     completion_tokens: int
     latency_ms: int
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    finish_reason: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -59,6 +80,34 @@ def provider_config(name: str, settings: Settings | None = None) -> ProviderConf
     return cfg
 
 
+def parse_tool_calls(message: dict) -> list[ToolCall]:
+    """Read the tool calls from a model reply. Bad JSON arguments are kept, not raised."""
+    calls: list[ToolCall] = []
+    for index, raw in enumerate(message.get("tool_calls") or []):
+        function = raw.get("function") or {}
+        raw_args = function.get("arguments")
+        if isinstance(raw_args, dict):  # some servers send an object, not a string
+            raw_args = json.dumps(raw_args)
+        raw_args = raw_args or "{}"
+        try:
+            arguments = json.loads(raw_args)
+            error = None if isinstance(arguments, dict) else "arguments are not a JSON object"
+            if error:
+                arguments = {}
+        except json.JSONDecodeError:
+            arguments, error = {}, "arguments are not valid JSON"
+        calls.append(
+            ToolCall(
+                id=raw.get("id") or f"call_{index}",
+                name=function.get("name", ""),
+                arguments=arguments,
+                raw_arguments=raw_args,
+                parse_error=error,
+            )
+        )
+    return calls
+
+
 async def chat(
     provider: str,
     messages: list[dict],
@@ -84,20 +133,24 @@ async def chat_with(
     temperature: float = 0.2,
     max_tokens: int = 256,
     timeout_s: float = 60.0,
+    tools: list[dict] | None = None,
 ) -> ChatResult:
-    """Send one chat request and return the text, token counts and latency.
+    """Send one chat request and return the text, tool calls, token counts and latency.
 
     The model registry builds `cfg` from the database, so any saved model
-    can be called the same way.
+    can be called the same way. Pass `tools` (OpenAI format) to let the
+    model ask for tool calls.
     """
-    provider = cfg.name
     url = cfg.base_url.rstrip("/") + "/chat/completions"
-    payload = {
+    payload: dict = {
         "model": cfg.model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
 
     start = time.perf_counter()
@@ -108,11 +161,15 @@ async def chat_with(
 
     data = response.json()
     usage = data.get("usage") or {}
+    choice = data["choices"][0]
+    message = choice.get("message") or {}
     return ChatResult(
-        provider=provider,
+        provider=cfg.name,
         model=cfg.model,
-        text=data["choices"][0]["message"].get("content") or "",
-        prompt_tokens=usage.get("prompt_tokens", 0),
-        completion_tokens=usage.get("completion_tokens", 0),
+        text=message.get("content") or "",
+        prompt_tokens=usage.get("prompt_tokens", 0) or 0,
+        completion_tokens=usage.get("completion_tokens", 0) or 0,
         latency_ms=latency_ms,
+        tool_calls=parse_tool_calls(message),
+        finish_reason=choice.get("finish_reason"),
     )

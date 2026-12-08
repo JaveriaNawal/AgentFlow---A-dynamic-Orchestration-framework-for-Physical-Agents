@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _config = ConfigDict(protected_namespaces=())
+# Edit requests refuse unknown fields, so a field sent by mistake gives a clear 422 error.
+_update_config = ConfigDict(protected_namespaces=(), extra="forbid")
 
 AgentStatus = Literal["active", "paused", "draft"]
 
@@ -40,7 +42,7 @@ class AgentCreate(BaseModel):
 
 
 class AgentUpdate(BaseModel):
-    model_config = _config
+    model_config = _update_config
 
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = None

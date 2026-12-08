@@ -12,3 +12,4 @@ cryptography>=42
 
 # Testing
 pytest>=8.2
+tzdata>=2024.1

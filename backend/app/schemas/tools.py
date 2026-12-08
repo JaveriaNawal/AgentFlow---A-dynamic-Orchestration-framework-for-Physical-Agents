@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.tools.builtin import BUILTIN_TOOLS
 
 _config = ConfigDict(protected_namespaces=())
+# Edit requests refuse unknown fields, so a field sent by mistake gives a clear 422 error.
+_update_config = ConfigDict(protected_namespaces=(), extra="forbid")
 
 # Model providers accept tool names made of letters, digits, _ and - (max 64).
 TOOL_NAME_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_-]{1,63}$"
@@ -62,7 +64,7 @@ class ToolCreate(BaseModel):
 
 
 class ToolUpdate(BaseModel):
-    model_config = _config
+    model_config = _update_config
 
     description: str | None = Field(default=None, min_length=5, max_length=1000)
     input_schema: dict | None = None
