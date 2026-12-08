@@ -41,3 +41,11 @@ DAILY LOGS
 - Built the Models & Resources screen with provider keys and the fallback chain
 - Built the Agents screen with the create agent form, tool selection and status change
 - Connected the Models and Agents screens to the real API, so agents created in the UI are saved
+
+## 8 Dec 2026
+
+**Javeria**
+- Added the tool executor: built in tools run in a separate process with a time limit
+- Inputs are checked against each tool's schema before the tool runs
+- Tested by hand: calculator returned 60 in 104 ms, a missing input was caught before running
+- A slow tool is stopped at its timeout (tested with wait_seconds), 33 tests pass
