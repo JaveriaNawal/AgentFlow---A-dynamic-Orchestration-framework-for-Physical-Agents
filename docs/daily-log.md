@@ -1,3 +1,5 @@
+
+
 DAILY LOGS 
 
 # AgentFlow Daily Logs
@@ -61,3 +63,9 @@ DAILY LOGS
 - MCP tools now run through the tool executor, and agents can use them in chat
 - Created a Waiter agent with the demo__menu_lookup MCP tool: "The chicken karahi costs 1800 PKR and is spicy." (8.2 s)
 - Added managed MCP servers: AgentFlow serves its own built in tools over MCP and starts or stops them from the API, 64 tests pass
+
+
+**Ghazia**
+- Built the Tools screen with the add tool form and test runs through the tool executor
+- Built the Playground: General Assistant used the calculator for 2334566 × 7328829 and answered correctly in 1.7 s (593 tokens)
+- Connected the Login page to JWT login, so the sidebar shows the signed in user
