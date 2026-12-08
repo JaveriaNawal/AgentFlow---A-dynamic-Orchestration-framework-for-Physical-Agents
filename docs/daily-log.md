@@ -52,3 +52,6 @@ DAILY LOGS
 - Agent runner added. General Assistant on Llama 3.1 used the calculator (answer 60) and get_current_time (Karachi time in 1.6 s). 
 - Every step is saved with tokens and latency, and the Gemini fallback takes over if the main model fails. 
 - Fixed tool use with a clearer system prompt and added tzdata for Windows. 41 tests pass
+- Added login with JWT: email and password give a 12 hour token, passwords stored as scrypt hashes
+- Created the first admin user, and chat runs are now saved under the logged in user, 51 tests pass
+- Login stays optional (AUTH_REQUIRED=false) until the frontend Login page sends the token
