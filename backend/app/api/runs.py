@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.agents.runner import run_single_agent
+from app.api.deps import OptionalUser
 from app.db.models import Agent, Run
 from app.db.session import get_session
 from app.schemas.runs import ChatRequest, RunOut, RunStepOut, RunSummary
@@ -79,12 +80,15 @@ async def _run_out(session: AsyncSession, run_id: uuid.UUID) -> RunOut:
 
 
 @router.post("/agents/{agent_id}/chat", response_model=RunOut)
-async def chat_with_agent(agent_id: uuid.UUID, body: ChatRequest, session: SessionDep):
+async def chat_with_agent(
+    agent_id: uuid.UUID, body: ChatRequest, session: SessionDep, user: OptionalUser
+):
     run_id = await run_single_agent(
         session,
         agent_id,
         body.message,
         history=[m.model_dump() for m in body.history],
+        user_id=user.id if user else None,
     )
     return await _run_out(session, run_id)
 

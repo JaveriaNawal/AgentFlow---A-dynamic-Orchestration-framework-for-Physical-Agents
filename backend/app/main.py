@@ -5,10 +5,11 @@ Run from the backend folder:
 Then open http://localhost:8000/docs
 """
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, health, models, registry, runs, tools
+from app.api import agents, auth, health, models, registry, runs, tools
+from app.api.deps import auth_guard
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -23,12 +24,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Open routes: health check and login.
 app.include_router(health.router)
-app.include_router(models.router)
-app.include_router(registry.router)
-app.include_router(agents.router)
-app.include_router(tools.router)
-app.include_router(runs.router)
+app.include_router(auth.router)
+
+# Protected routes: they need a login token once AUTH_REQUIRED=true in backend/.env.
+protected = [Depends(auth_guard)]
+app.include_router(models.router, dependencies=protected)
+app.include_router(registry.router, dependencies=protected)
+app.include_router(agents.router, dependencies=protected)
+app.include_router(tools.router, dependencies=protected)
+app.include_router(runs.router, dependencies=protected)
 
 
 @app.get("/")

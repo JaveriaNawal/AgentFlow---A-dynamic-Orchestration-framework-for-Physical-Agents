@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     encryption_key: str = ""
 
+    # Login. Create a secret with:
+    # python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: str = ""
+    jwt_expire_minutes: int = 720  # 12 hours
+    # While False, the API also works without a token (so screens keep working).
+    # Set AUTH_REQUIRED=true once the frontend Login page sends the token.
+    auth_required: bool = False
+
     # Cloud models (OpenAI compatible endpoints)
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
