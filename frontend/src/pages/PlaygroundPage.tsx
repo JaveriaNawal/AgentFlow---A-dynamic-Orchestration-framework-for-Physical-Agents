@@ -208,7 +208,7 @@ function StepItem({ step }: { step: RunStep }) {
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 font-medium">
           {isTool ? <Wrench size={15} className="text-muted" /> : <Cpu size={15} className="text-muted" />}
-          {step.step_index + 1}. {isTool ? `Tool: ${String(step.input.tool)}` : `Model: ${String(step.input.model)}`}
+          {step.step_index}. {isTool ? `Tool: ${String(step.input.tool)}` : `Model: ${String(step.input.model)}`}
         </span>
         <Badge tone={ok ? "green" : "red"}>{step.status}</Badge>
       </div>
