@@ -143,6 +143,8 @@ class Tool(IdMixin, TimestampMixin, Base):
     config: Mapped[dict] = mapped_column(JSONB, default=dict)
     timeout_seconds: Mapped[int] = mapped_column(Integer, default=30)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Set for tools discovered from an MCP server (source = mcp).
+    mcp_server_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("mcp_servers.id"), index=True)
 
     agents: Mapped[list[Agent]] = relationship(secondary=agent_tools, back_populates="tools")
 
@@ -194,3 +196,27 @@ class RunStep(IdMixin, CreatedMixin, Base):
     error: Mapped[str | None] = mapped_column(Text)
 
     run: Mapped[Run] = relationship(back_populates="steps")
+
+
+# ---------- 9. mcp_servers (MCP resource platform) ----------
+
+class McpServer(IdMixin, TimestampMixin, Base):
+    """An MCP server AgentFlow can connect to, started by command (stdio) or reached by URL."""
+
+    __tablename__ = "mcp_servers"
+
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    transport: Mapped[str] = mapped_column(String(20))  # stdio or streamable_http
+    command: Mapped[str | None] = mapped_column(Text)  # stdio: the program to start
+    args: Mapped[list] = mapped_column(JSONB, default=list)  # stdio: its arguments
+    env: Mapped[dict] = mapped_column(JSONB, default=dict)  # stdio: extra environment values
+    url: Mapped[str | None] = mapped_column(Text)  # streamable_http: for example http://127.0.0.1:9001/mcp
+    headers: Mapped[dict] = mapped_column(JSONB, default=dict)  # streamable_http: extra headers
+    status: Mapped[str] = mapped_column(String(20), default="unknown")  # unknown, online, offline
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_health_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tool_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # True for servers that AgentFlow creates and runs itself (next task).
+    is_managed: Mapped[bool] = mapped_column(Boolean, default=False)
