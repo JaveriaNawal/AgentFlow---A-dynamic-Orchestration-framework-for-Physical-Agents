@@ -49,3 +49,6 @@ DAILY LOGS
 - Inputs are checked against each tool's schema before the tool runs
 - Tested by hand: calculator returned 60 in 104 ms, a missing input was caught before running
 - A slow tool is stopped at its timeout (tested with wait_seconds), 33 tests pass
+- Agent runner added. General Assistant on Llama 3.1 used the calculator (answer 60) and get_current_time (Karachi time in 1.6 s). 
+- Every step is saved with tokens and latency, and the Gemini fallback takes over if the main model fails. 
+- Fixed tool use with a clearer system prompt and added tzdata for Windows. 41 tests pass
