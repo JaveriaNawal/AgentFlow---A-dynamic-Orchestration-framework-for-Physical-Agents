@@ -72,6 +72,8 @@ DAILY LOGS
 - Wrote docs/workflow-format.md for the Workflow canvas, 92 tests pass
 - Problem: the Waiter guessed a price when its prompt was not strict. Fixed by telling it to always call the menu tool and never guess
 - Problem: workflow runs showed 0 tokens, because they did not add up their agents' tokens. Fixed, so parent runs now count the planner, every agent task and the combining step
+- Problem: the restaurant team answered 2350 and then 7650 instead of 2550 PKR. The Waiter wrote its own subtotals, and the next agent treated them as prices and multiplied again. Fixed by telling the aggregator which results are final and by passing exact tool results to the tasks that depend on them
+- Restaurant team now answers 2550 PKR
 
 
 **Ghazia**
