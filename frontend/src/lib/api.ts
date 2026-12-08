@@ -297,3 +297,35 @@ export type DiscoverResult = {
   skipped: string[];
   tools: McpTool[];
 };
+
+/* ---------- Workflows (see docs/workflow-format.md) ---------- */
+
+export type WorkflowNodeType = "input" | "agent" | "output";
+
+export type WorkflowNodeData = {
+  label?: string;
+  /** Required for agent nodes. */
+  agent_id?: string;
+  /** What this agent should do. Empty means "Answer the request". */
+  instruction?: string;
+};
+
+export type WorkflowGraph = {
+  nodes: { id: string; type: WorkflowNodeType; position: { x: number; y: number }; data: WorkflowNodeData }[];
+  edges: { id?: string; source: string; target: string }[];
+};
+
+/** GET /workflows and GET /workflows/{id} */
+export type Workflow = {
+  id: string;
+  name: string;
+  description: string;
+  graph: WorkflowGraph;
+  agent_count: number;
+  valid: boolean;
+  problem: string | null;
+  created_at: string;
+};
+
+/** POST /workflows/validate */
+export type WorkflowCheck = { valid: boolean; problem: string | null; layers: string[][]; final_node_ids: string[] };
