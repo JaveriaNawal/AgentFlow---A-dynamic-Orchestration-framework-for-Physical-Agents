@@ -143,6 +143,8 @@ async def _run_with_engine(
                 error=child.error,
                 run_id=child_id,
                 latency_ms=child.latency_ms,
+                prompt_tokens=child.prompt_tokens or 0,
+                completion_tokens=child.completion_tokens or 0,
             )
 
     deps = OrchestratorDeps(

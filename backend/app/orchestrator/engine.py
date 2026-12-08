@@ -26,6 +26,8 @@ class TaskOutcome:
     error: str | None = None
     run_id: uuid.UUID | None = None
     latency_ms: int = 0
+    prompt_tokens: int = 0  # tokens the agent used for this task
+    completion_tokens: int = 0
 
 
 @dataclass
@@ -35,6 +37,7 @@ class OrchestratorDeps:
     run_task: Callable[[uuid.UUID, str], Awaitable[TaskOutcome]]  # run one task with one agent
     on_event: Callable[[str, dict], Awaitable[None]] | None = None  # save or stream each step
     max_tasks: int = MAX_TASKS
+    # Total tokens of the whole run: planner, every agent task and the aggregator.
     usage: dict = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0})
 
 
@@ -159,6 +162,8 @@ async def executor_node(state: OrchestrationState, deps: OrchestratorDeps) -> di
                 )
             except Exception as exc:  # an agent crash must not stop the other tasks
                 outcome = TaskOutcome(ok=False, error=f"{exc.__class__.__name__}: {exc}")
+        deps.usage["prompt_tokens"] += outcome.prompt_tokens
+        deps.usage["completion_tokens"] += outcome.completion_tokens
         result = {
             "task_id": task_id,
             "description": task.description,

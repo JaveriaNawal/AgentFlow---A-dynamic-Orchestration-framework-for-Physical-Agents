@@ -106,3 +106,21 @@ def test_saved_workflow_runs_with_langgraph():
     pytest.importorskip("langgraph")
     state, _, events = run_compiled(use_graph=True)
     assert state["answer"] == "Combined answer" and events[-1] == "aggregate"
+
+
+def test_single_output_workflow_still_counts_agent_tokens():
+    g = graph(
+        [("in", "input", {}), ("a", "agent", {"agent_id": WAITER, "instruction": "Find prices"}),
+         ("out", "output", {})],
+        [("in", "a"), ("a", "out")],
+    )
+    compiled = compile_workflow(g)
+    deps, _, _ = fake_deps()
+
+    async def run_task(agent_id, prompt):
+        return TaskOutcome(ok=True, answer="1800 PKR", prompt_tokens=410, completion_tokens=35)
+
+    deps.run_task = run_task
+    asyncio.run(run_saved_plan("Price?", compiled.plan, compiled.agent_for_task, NAMES,
+                               compiled.final_task_ids, deps, use_graph=False))
+    assert deps.usage == {"prompt_tokens": 410, "completion_tokens": 35}  # no aggregator, still counted

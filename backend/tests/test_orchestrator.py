@@ -166,3 +166,16 @@ def test_langgraph_graph_gives_the_same_result():
     state = asyncio.run(orchestrate("Write and review a sort function", deps))
     assert state["answer"] == "Combined: all tasks done."
     assert calls["events"] == ["plan", "assign", "task", "task", "aggregate"]
+
+
+def test_run_tokens_include_every_agent_task():
+    text = plan_json(("t1", "Write code", "coding", []), ("t2", "Answer a question", "qa", []))
+    deps, _ = make_deps(text)
+
+    async def run_task(agent_id, prompt):
+        return TaskOutcome(ok=True, answer="done", prompt_tokens=300, completion_tokens=40)
+
+    deps.run_task = run_task
+    asyncio.run(run_without_graph("Two jobs", deps))
+    # planner 50 + 20, two tasks 2 x (300 + 40), aggregator 50 + 20
+    assert deps.usage == {"prompt_tokens": 700, "completion_tokens": 120}
