@@ -220,3 +220,19 @@ class McpServer(IdMixin, TimestampMixin, Base):
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     # True for servers that AgentFlow creates and runs itself (next task).
     is_managed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+# ---------- 10. workflows (saved workflows from the Workflow canvas) ----------
+
+class Workflow(IdMixin, TimestampMixin, Base):
+    """A fixed workflow drawn on the canvas: which agent does what, and in which order.
+
+    graph holds the React Flow nodes and edges. See docs/workflow-format.md.
+    """
+
+    __tablename__ = "workflows"
+
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    graph: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)

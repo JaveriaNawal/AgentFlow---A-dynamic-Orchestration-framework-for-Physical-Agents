@@ -8,7 +8,7 @@ Then open http://localhost:8000/docs
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, auth, health, mcp, models, orchestrate, registry, runs, tools
+from app.api import agents, auth, health, mcp, models, orchestrate, registry, runs, tools, workflows
 from app.api.deps import auth_guard
 from app.core.config import get_settings
 
@@ -37,6 +37,7 @@ app.include_router(tools.router, dependencies=protected)
 app.include_router(runs.router, dependencies=protected)
 app.include_router(mcp.router, dependencies=protected)
 app.include_router(orchestrate.router, dependencies=protected)
+app.include_router(workflows.router, dependencies=protected)
 
 
 @app.get("/")

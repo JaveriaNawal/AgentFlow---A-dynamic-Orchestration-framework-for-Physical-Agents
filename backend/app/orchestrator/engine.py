@@ -43,6 +43,7 @@ class OrchestrationState(TypedDict, total=False):
     plan: dict
     assignments: list[dict]
     results: dict
+    final_task_ids: list[str]  # saved workflows: tasks connected to the output node
     answer: str | None
     error: str | None
 
@@ -175,6 +176,9 @@ async def executor_node(state: OrchestrationState, deps: OrchestratorDeps) -> di
 
 async def aggregator_node(state: OrchestrationState, deps: OrchestratorDeps) -> dict:
     results = state["results"]
+    final_ids = state.get("final_task_ids")
+    if final_ids:  # a saved workflow: only the tasks connected to the output node give the answer
+        results = {tid: r for tid, r in results.items() if tid in final_ids}
     done = [r for r in results.values() if r["ok"]]
     start = time.perf_counter()
     if not done:
@@ -215,21 +219,25 @@ NODES = [
 
 # ---------- Running the nodes ----------
 
-def build_graph(deps: OrchestratorDeps):
-    """The LangGraph version: each node is a step in a StateGraph."""
+def build_graph(deps: OrchestratorDeps, with_planning: bool = True):
+    """The LangGraph version: each node is a step in a StateGraph.
+
+    with_planning=False skips the planner and assigner, for saved workflows
+    whose tasks and agents are already fixed on the canvas.
+    """
     from langgraph.graph import END, START, StateGraph
 
+    steps = NODES if with_planning else NODES[2:]
     graph = StateGraph(OrchestrationState)
-    for name, node in NODES:
+    for name, node in steps:
         async def bound(state, _node=node):
             return await _node(state, deps)
 
         graph.add_node(name, bound)
-    graph.add_edge(START, "planner")
-    graph.add_edge("planner", "assigner")
-    graph.add_edge("assigner", "executor")
-    graph.add_edge("executor", "aggregator")
-    graph.add_edge("aggregator", END)
+    graph.add_edge(START, steps[0][0])
+    for (first, _), (second, _) in zip(steps, steps[1:]):
+        graph.add_edge(first, second)
+    graph.add_edge(steps[-1][0], END)
     return graph.compile()
 
 
@@ -246,3 +254,39 @@ async def orchestrate(request: str, deps: OrchestratorDeps) -> OrchestrationStat
         raise ValueError("There are no active agents to orchestrate")
     graph = build_graph(deps)
     return await graph.ainvoke({"request": request})
+
+
+async def run_saved_plan(
+    request: str,
+    plan: dict,
+    agent_for_task: dict[str, str],
+    agent_names: dict[str, str],
+    final_task_ids: list[str],
+    deps: OrchestratorDeps,
+    source: dict | None = None,
+    use_graph: bool = True,
+) -> OrchestrationState:
+    """Run a plan whose tasks and agents are already fixed (a saved workflow)."""
+    assignments = [
+        {
+            "task_id": task["id"],
+            "agent_id": agent_for_task[task["id"]],
+            "agent_name": agent_names.get(agent_for_task[task["id"]], "unknown agent"),
+            "score": None,
+            "reason": "chosen on the workflow canvas",
+        }
+        for task in plan["tasks"]
+    ]
+    await _emit(deps, "plan", {"plan": plan, **(source or {})})
+    await _emit(deps, "assign", {"assignments": assignments})
+    state: OrchestrationState = {
+        "request": request,
+        "plan": plan,
+        "assignments": assignments,
+        "final_task_ids": final_task_ids,
+    }
+    if use_graph:
+        return await build_graph(deps, with_planning=False).ainvoke(state)
+    for _, node in NODES[2:]:
+        state.update(await node(state, deps))
+    return state

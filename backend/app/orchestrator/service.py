@@ -2,7 +2,7 @@
 
 - Loads the active agents with their cost and average latency.
 - Picks the planner model (the one asked for, else Gemini, else any model).
-- Saves one parent run (mode "orchestrated") with a step for the plan, the
+- Saves one parent run (mode "orchestrated", or "workflow" for saved workflows) with a step for the plan, the
   assignments, every task and the final answer.
 - Runs every task as a normal agent run (mode "orchestrated_task") in its own
   database session, so tasks in the same layer can run at the same time.
@@ -11,6 +11,7 @@
 import asyncio
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -20,11 +21,12 @@ from sqlalchemy.orm import selectinload
 
 from app.agents.runner import run_single_agent
 from app.api.registry import _api_key_for
-from app.db.models import Agent, LLMModel, Provider, Run, RunStep
+from app.db.models import Agent, LLMModel, Provider, Run, RunStep, Workflow
 from app.db.session import SessionLocal
 from app.llm.adapter import ProviderConfig, chat_with
 from app.orchestrator.assigner import AgentProfile
-from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate
+from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate, run_saved_plan
+from app.workflows.format import WorkflowError, WorkflowGraph, compile_workflow
 
 
 async def load_agent_profiles(session: AsyncSession) -> list[AgentProfile]:
@@ -74,17 +76,17 @@ async def pick_planner_model(session: AsyncSession, model_id: uuid.UUID | None) 
     raise HTTPException(status_code=400, detail="No enabled model can act as the planner")
 
 
-async def run_orchestration(
+async def _run_with_engine(
     session: AsyncSession,
     request: str,
-    planner_model_id: uuid.UUID | None = None,
-    max_tasks: int = 6,
-    user_id: uuid.UUID | None = None,
+    mode: str,
+    agents: list[AgentProfile],
+    planner_model_id: uuid.UUID | None,
+    max_tasks: int,
+    user_id: uuid.UUID | None,
+    engine: Callable[[OrchestratorDeps], Awaitable[dict]],
 ) -> uuid.UUID:
-    """Plan, assign, run and combine. Returns the id of the parent run."""
-    agents = await load_agent_profiles(session)
-    if not agents:
-        raise HTTPException(status_code=400, detail="There are no active agents to orchestrate")
+    """Save a parent run, run the engine with real models and agents, then finish the run."""
     planner = await pick_planner_model(session, planner_model_id)
     planner_cfg = ProviderConfig(
         name=planner.provider.name,
@@ -93,7 +95,7 @@ async def run_orchestration(
         api_key=_api_key_for(planner.provider),
     )
 
-    run = Run(user_id=user_id, mode="orchestrated", input=request, status="running")
+    run = Run(user_id=user_id, mode=mode, input=request, status="running")
     session.add(run)
     await session.commit()
     run_id = run.id
@@ -152,7 +154,7 @@ async def run_orchestration(
     )
     start = time.perf_counter()
     try:
-        state = await orchestrate(request, deps)
+        state = await engine(deps)
         answer, error = state.get("answer"), state.get("error")
     except Exception as exc:  # keep a record even if the engine itself breaks
         answer, error = None, f"{exc.__class__.__name__}: {exc}"
@@ -166,3 +168,53 @@ async def run_orchestration(
     run.finished_at = datetime.now(UTC)
     await session.commit()
     return run_id
+
+
+async def run_orchestration(
+    session: AsyncSession,
+    request: str,
+    planner_model_id: uuid.UUID | None = None,
+    max_tasks: int = 6,
+    user_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """Plan, assign, run and combine. Returns the id of the parent run."""
+    agents = await load_agent_profiles(session)
+    if not agents:
+        raise HTTPException(status_code=400, detail="There are no active agents to orchestrate")
+    return await _run_with_engine(
+        session, request, "orchestrated", agents, planner_model_id, max_tasks, user_id,
+        engine=lambda deps: orchestrate(request, deps),
+    )
+
+
+async def run_workflow(
+    session: AsyncSession,
+    workflow: Workflow,
+    request: str,
+    planner_model_id: uuid.UUID | None = None,
+    user_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """Run a saved workflow: its tasks and agents are fixed, no planner. Returns the parent run id."""
+    try:
+        compiled = compile_workflow(WorkflowGraph.model_validate(workflow.graph or {}))
+    except (WorkflowError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"This workflow cannot run: {exc}") from exc
+
+    agents = await load_agent_profiles(session)
+    names = {str(a.id): a.name for a in agents}  # only active agents
+    inactive = sorted({aid for aid in compiled.agent_for_task.values() if aid not in names})
+    if inactive:
+        raise HTTPException(status_code=400, detail=f"These agents are missing or not active: {inactive}")
+
+    return await _run_with_engine(
+        session, request, "workflow", agents, planner_model_id, len(compiled.agent_for_task), user_id,
+        engine=lambda deps: run_saved_plan(
+            request,
+            compiled.plan,
+            compiled.agent_for_task,
+            names,
+            compiled.final_task_ids,
+            deps,
+            source={"workflow_id": str(workflow.id), "workflow_name": workflow.name},
+        ),
+    )
