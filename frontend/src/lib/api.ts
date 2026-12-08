@@ -247,3 +247,53 @@ export type User = {
 
 /** POST /auth/login */
 export type TokenOut = { access_token: string; token_type: string; expires_in: number; user: User };
+
+/* ---------- MCP servers ---------- */
+
+/** GET /mcp/servers */
+export type McpServer = {
+  id: string;
+  name: string;
+  description: string;
+  transport: "stdio" | "streamable_http" | string;
+  command: string | null;
+  args: string[];
+  /** Only the names. The values may be secrets and never come back. */
+  env_keys: string[];
+  url: string | null;
+  header_keys: string[];
+  status: "online" | "offline" | "unknown" | string;
+  last_error: string | null;
+  last_health_at: string | null;
+  tool_count: number;
+  is_enabled: boolean;
+  is_managed: boolean;
+  /** Only for managed servers: is its process running? */
+  running: boolean | null;
+  created_at: string;
+};
+
+/** POST /mcp/servers */
+export type McpServerCreate = {
+  name: string;
+  description: string;
+  transport: "stdio" | "streamable_http";
+  command: string | null;
+  args: string[];
+  env: Record<string, string>;
+  url: string | null;
+  headers: Record<string, string>;
+};
+
+/** GET /mcp/servers/{id}/tools */
+export type McpTool = { id: string; name: string; mcp_tool: string; description: string; is_enabled: boolean };
+
+/** POST /mcp/servers/{id}/discover */
+export type DiscoverResult = {
+  server: McpServer;
+  added: string[];
+  updated: string[];
+  disabled: string[];
+  skipped: string[];
+  tools: McpTool[];
+};
