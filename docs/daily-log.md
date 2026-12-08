@@ -69,3 +69,5 @@ DAILY LOGS
 - Built the Tools screen with the add tool form and test runs through the tool executor
 - Built the Playground: General Assistant used the calculator for 2334566 × 7328829 and answered correctly in 1.7 s (593 tokens)
 - Connected the Login page to JWT login, so the sidebar shows the signed in user
+- Connected the Dashboard to real counts: 3 agents, 7 tools, 4 MCP servers and a 100% success rate over 17 runs
+- Built the MCP Servers screen: connect a server, discover its tools, test a tool call and create a new server from built in tools
