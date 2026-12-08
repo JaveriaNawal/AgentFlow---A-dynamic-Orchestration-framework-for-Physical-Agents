@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -52,6 +52,7 @@ export default function AgentsPage() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Agent | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<Agent | null>(null);
 
   async function load() {
     setLoading(true);
@@ -156,6 +157,7 @@ export default function AgentsPage() {
             tools={tools}
             onClose={() => setSelected(null)}
             onSaved={replaceAgent}
+            onEdit={() => setEditing(selected)}
             onDeleted={(id) => {
               setAgents((list) => list.filter((x) => x.id !== id));
               setSelected(null);
@@ -164,34 +166,71 @@ export default function AgentsPage() {
         )}
       </div>
 
-      <CreateAgentModal
-        open={createOpen}
+      <AgentFormModal
+        open={createOpen || editing !== null}
+        agent={editing}
         models={models}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(a) => {
-          setAgents((list) => [...list, a]);
-          setSelected(a);
+        onClose={() => {
           setCreateOpen(false);
+          setEditing(null);
+        }}
+        onSaved={(a, created) => {
+          if (created) {
+            setAgents((list) => [...list, a]);
+            setSelected(a);
+          } else {
+            replaceAgent(a);
+          }
+          setCreateOpen(false);
+          setEditing(null);
         }}
       />
     </div>
   );
 }
 
-/* ---------- Create agent form ---------- */
+/* ---------- Create and edit agent form ---------- */
 
-type CreateProps = {
+type FormProps = {
   open: boolean;
+  /** The agent to edit, or null to create a new one. */
+  agent: Agent | null;
   models: LLMModel[];
   onClose: () => void;
-  onCreated: (a: Agent) => void;
+  onSaved: (a: Agent, created: boolean) => void;
 };
 
-function CreateAgentModal({ open, models, onClose, onCreated }: CreateProps) {
+/** The form fields filled from an existing agent. */
+function formFrom(a: Agent): typeof EMPTY_FORM {
+  return {
+    name: a.name,
+    description: a.description,
+    system_prompt: a.system_prompt,
+    model_id: a.model.id,
+    fallback_model_id: a.fallback_model?.id ?? "",
+    capabilities: a.capabilities.join(", "),
+    temperature: a.temperature === null ? "" : String(a.temperature),
+    max_tokens: a.max_tokens === null ? "" : String(a.max_tokens),
+    status: a.status,
+  };
+}
+
+function AgentFormModal({ open, agent, models, onClose, onSaved }: FormProps) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const enabledModels = models.filter((m) => m.is_enabled);
+  const editing = agent !== null;
+  // Keep the agent's current models in the lists even if they were disabled later.
+  const enabledModels = models.filter(
+    (m) => m.is_enabled || m.id === agent?.model.id || m.id === agent?.fallback_model?.id,
+  );
+
+  useEffect(() => {
+    if (open) {
+      setForm(agent ? formFrom(agent) : EMPTY_FORM);
+      setError("");
+    }
+  }, [open, agent]);
 
   const set = (field: keyof typeof EMPTY_FORM) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -223,9 +262,9 @@ function CreateAgentModal({ open, models, onClose, onCreated }: CreateProps) {
 
     setSaving(true);
     try {
-      const created = await apiPost<Agent>("/agents", body);
+      const saved = editing ? await apiPatch<Agent>(`/agents/${agent.id}`, body) : await apiPost<Agent>("/agents", body);
       setForm(EMPTY_FORM);
-      onCreated(created);
+      onSaved(saved, !editing);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -235,7 +274,7 @@ function CreateAgentModal({ open, models, onClose, onCreated }: CreateProps) {
 
   return (
     <Modal
-      title="Create agent"
+      title={editing ? `Edit ${agent.name}` : "Create agent"}
       open={open}
       onClose={close}
       footer={
@@ -244,7 +283,7 @@ function CreateAgentModal({ open, models, onClose, onCreated }: CreateProps) {
             Cancel
           </Button>
           <Button onClick={submit} disabled={saving}>
-            {saving ? "Creating..." : "Create agent"}
+            {saving ? "Saving..." : editing ? "Save changes" : "Create agent"}
           </Button>
         </>
       }
@@ -312,10 +351,11 @@ type InspectorProps = {
   tools: Tool[];
   onClose: () => void;
   onSaved: (a: Agent) => void;
+  onEdit: () => void;
   onDeleted: (id: string) => void;
 };
 
-function AgentInspector({ agent, tools, onClose, onSaved, onDeleted }: InspectorProps) {
+function AgentInspector({ agent, tools, onClose, onSaved, onEdit, onDeleted }: InspectorProps) {
   const [toolIds, setToolIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -365,6 +405,10 @@ function AgentInspector({ agent, tools, onClose, onSaved, onDeleted }: Inspector
         <p className="font-medium">{agent.name}</p>
         <p className="text-sm text-muted">{agent.description || "No description"}</p>
       </div>
+
+      <Button variant="secondary" className="w-full" onClick={onEdit}>
+        <Pencil size={16} /> Edit agent
+      </Button>
 
       <dl className="space-y-2 text-sm">
         <div className="flex justify-between gap-3">

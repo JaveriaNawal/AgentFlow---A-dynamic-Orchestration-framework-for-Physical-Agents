@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -49,6 +49,7 @@ export default function ToolsPage() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Tool | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<Tool | null>(null);
 
   async function load() {
     setLoading(true);
@@ -137,6 +138,7 @@ export default function ToolsPage() {
             tool={selected}
             onClose={() => setSelected(null)}
             onSaved={replaceTool}
+            onEdit={() => setEditing(selected)}
             onDeleted={(id) => {
               setTools((list) => list.filter((x) => x.id !== id));
               setSelected(null);
@@ -145,6 +147,14 @@ export default function ToolsPage() {
         )}
       </div>
 
+      <EditToolModal
+        tool={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(t) => {
+          replaceTool(t);
+          setEditing(null);
+        }}
+      />
       <CreateToolModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -314,17 +324,132 @@ function CreateToolModal({
   );
 }
 
+/* ---------- Edit tool form ---------- */
+
+function EditToolModal({ tool, onClose, onSaved }: { tool: Tool | null; onClose: () => void; onSaved: (t: Tool) => void }) {
+  const [description, setDescription] = useState("");
+  const [schema, setSchema] = useState("");
+  const [timeout, setTimeoutSeconds] = useState("");
+  const [url, setUrl] = useState("");
+  const [method, setMethod] = useState("POST");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!tool) return;
+    setDescription(tool.description);
+    setSchema(pretty(tool.input_schema));
+    setTimeoutSeconds(String(tool.timeout_seconds));
+    setUrl(String(tool.config.url ?? ""));
+    setMethod(String(tool.config.method ?? "POST"));
+    setError("");
+  }, [tool]);
+
+  if (!tool) return null;
+  // MCP tools get their inputs from their server, and Discover tools would overwrite a change here.
+  const fromServer = tool.source === "mcp";
+
+  async function save() {
+    if (!tool) return;
+    setError("");
+    if (description.trim().length < 5) return setError("The description needs at least 5 characters.");
+    const seconds = Number(timeout);
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300) return setError("The timeout must be a whole number from 1 to 300.");
+
+    const body: Record<string, unknown> = {};
+    if (description.trim() !== tool.description) body.description = description.trim();
+    if (seconds !== tool.timeout_seconds) body.timeout_seconds = seconds;
+    if (!fromServer) {
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(schema);
+      } catch {
+        return setError("The inputs box is not valid JSON. Check the commas and quotes.");
+      }
+      if (JSON.stringify(parsed) !== JSON.stringify(tool.input_schema)) body.input_schema = parsed;
+    }
+    if (tool.source === "http") {
+      if (!/^https?:\/\//.test(url.trim())) return setError("The URL must start with http:// or https://");
+      if (url.trim() !== tool.config.url || method !== (tool.config.method ?? "POST"))
+        body.config = { ...tool.config, url: url.trim(), method };
+    }
+    if (Object.keys(body).length === 0) return onClose();
+
+    setSaving(true);
+    try {
+      onSaved(await apiPatch<Tool>(`/tools/${tool.id}`, body));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={`Edit ${tool.name}`}
+      open
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={saving}>
+            {saving ? "Saving..." : "Save changes"}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-muted">
+        The name and source cannot change, because agents and runs refer to them. Make a new tool for a new name.
+      </p>
+      <Field label="Description" hint="Tell the model when to use this tool.">
+        <TextArea value={description} onChange={(e) => setDescription(e.target.value)} />
+      </Field>
+      {tool.source === "http" && (
+        <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <Field label="URL">
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} />
+          </Field>
+          <Field label="Method">
+            <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option>POST</option>
+              <option>GET</option>
+            </Select>
+          </Field>
+        </div>
+      )}
+      {fromServer ? (
+        <p className="rounded-lg bg-canvas p-3 text-xs text-muted">
+          The inputs of this tool come from its MCP server. To change them, change the server and click Discover tools.
+        </p>
+      ) : (
+        <Field label="Inputs (JSON Schema)" hint='Must have "type": "object" and a "properties" map.'>
+          <TextArea value={schema} onChange={(e) => setSchema(e.target.value)} className="min-h-40 font-mono text-xs" spellCheck={false} />
+        </Field>
+      )}
+      <Field label="Timeout in seconds" hint="1 to 300.">
+        <Input type="number" min="1" max="300" value={timeout} onChange={(e) => setTimeoutSeconds(e.target.value)} />
+      </Field>
+      {error && <p className="text-sm text-danger">{error}</p>}
+    </Modal>
+  );
+}
+
 /* ---------- Inspector: details, test run, enable and delete ---------- */
 
 function ToolInspector({
   tool,
   onClose,
   onSaved,
+  onEdit,
   onDeleted,
 }: {
   tool: Tool;
   onClose: () => void;
   onSaved: (t: Tool) => void;
+  onEdit: () => void;
   onDeleted: (id: string) => void;
 }) {
   const [args, setArgs] = useState(() => exampleArguments(tool.input_schema));
@@ -419,6 +544,9 @@ function ToolInspector({
         )}
       </div>
 
+      <Button variant="secondary" className="w-full" onClick={onEdit}>
+        <Pencil size={16} /> Edit tool
+      </Button>
       <Button variant="secondary" className="w-full" onClick={toggleEnabled}>
         {tool.is_enabled ? "Disable tool" : "Enable tool"}
       </Button>

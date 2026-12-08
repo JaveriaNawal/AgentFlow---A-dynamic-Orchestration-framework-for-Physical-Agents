@@ -70,6 +70,8 @@ DAILY LOGS
 - Added saved workflows: React Flow graph with input, agent and output nodes, checked before running (POST /workflows/{id}/run)
 - A saved workflow skips the planner: same request gave 2550 PKR in 9.5 s with 204 + 74 tokens, against 19.6 s and 692 + 315 tokens through the planner
 - Wrote docs/workflow-format.md for the Workflow canvas, 92 tests pass
+- Problem: the Waiter guessed a price when its prompt was not strict. Fixed by telling it to always call the menu tool and never guess
+- Problem: workflow runs showed 0 tokens, because they did not add up their agents' tokens. Fixed, so parent runs now count the planner, every agent task and the combining step
 
 
 **Ghazia**
