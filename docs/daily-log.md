@@ -78,6 +78,9 @@ DAILY LOGS
 - Problem: the restaurant team answered 2350 and then 7650 instead of 2550 PKR. The Waiter wrote its own totals, and the other agents trusted them. Fixed by telling the aggregator which results are final and by passing exact tool results to the tasks that depend on them
 - Restaurant team now answers 2550 PKR in 13.6 s with 2259 + 270 tokens. 106 tests pass
 - Added live progress with Server Sent Events for orchestrator, workflow and group runs. Each step reaches the screen while the run is still going
+- Added live progress with Server Sent Events. The restaurant team streamed every step and answered 2550 PKR in 9.9 s
+- Added a planner test with 10 sample requests. First run: 10/10 valid plans, 10/10 right agents and 8/10 right answers
+- Problem: in the 30 run test most plans failed because Gemini's free tier limit was reached. Fixed by adding a pause between runs
 
 
 **Ghazia**
