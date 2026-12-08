@@ -67,6 +67,9 @@ DAILY LOGS
 - The assigner chooses agents by capability, tools, cost and latency, and independent tasks run in parallel
 - Problem: the first orchestrated request gave a wrong total (1950 instead of 2550 PKR), because the planner gave the calculation to the Waiter, which has no calculator. Fixed by showing the planner each agent's tools
 - After the fix: prices, total (2550 PKR) and a code review in one request, using 3 agents in 19.6 s, 81 tests pass
+- Added saved workflows: React Flow graph with input, agent and output nodes, checked before running (POST /workflows/{id}/run)
+- A saved workflow skips the planner: same request gave 2550 PKR in 9.5 s with 204 + 74 tokens, against 19.6 s and 692 + 315 tokens through the planner
+- Wrote docs/workflow-format.md for the Workflow canvas, 92 tests pass
 
 
 **Ghazia**
