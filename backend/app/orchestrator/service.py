@@ -9,6 +9,7 @@
 """
 
 import asyncio
+import dataclasses
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -21,11 +22,12 @@ from sqlalchemy.orm import selectinload
 
 from app.agents.runner import run_single_agent
 from app.api.registry import _api_key_for
-from app.db.models import Agent, LLMModel, Provider, Run, RunStep, Workflow
+from app.db.models import Agent, AgentGroup, LLMModel, Provider, Run, RunStep, Workflow
+from app.groups.plans import Member, fixed_group_plan
 from app.db.session import SessionLocal
 from app.llm.adapter import ProviderConfig, chat_with
 from app.orchestrator.assigner import AgentProfile
-from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate, run_saved_plan
+from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate, run_saved_plan, tool_fact
 from app.workflows.format import WorkflowError, WorkflowGraph, compile_workflow
 
 
@@ -137,6 +139,14 @@ async def _run_with_engine(
                 task_session, agent_id, prompt, user_id=user_id, mode="orchestrated_task"
             )
             child = await task_session.get(Run, child_id)
+            tool_steps = (
+                await task_session.scalars(
+                    select(RunStep)
+                    .where(RunStep.run_id == child_id, RunStep.step_type == "tool_call",
+                           RunStep.status == "succeeded")
+                    .order_by(RunStep.step_index)
+                )
+            ).all()
             return TaskOutcome(
                 ok=child.status == "succeeded",
                 answer=child.output,
@@ -145,6 +155,7 @@ async def _run_with_engine(
                 latency_ms=child.latency_ms,
                 prompt_tokens=child.prompt_tokens or 0,
                 completion_tokens=child.completion_tokens or 0,
+                tool_facts=[tool_fact(step.input, step.output) for step in tool_steps],
             )
 
     deps = OrchestratorDeps(
@@ -218,5 +229,55 @@ async def run_workflow(
             compiled.final_task_ids,
             deps,
             source={"workflow_id": str(workflow.id), "workflow_name": workflow.name},
+        ),
+    )
+
+
+async def run_group(
+    session: AsyncSession,
+    group: AgentGroup,
+    request: str,
+    user_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """Run an agent group (mode "group"). The group's members must be loaded. Returns the parent run id."""
+    profiles = {str(a.id): a for a in await load_agent_profiles(session)}  # active agents only
+    member_ids = [str(m.agent_id) for m in group.members]
+    if not member_ids:
+        raise HTTPException(status_code=400, detail="This group has no members")
+    inactive = [mid for mid in member_ids if mid not in profiles]
+    if inactive:
+        raise HTTPException(status_code=400, detail=f"These members are missing or not active: {inactive}")
+    roles = {str(m.agent_id): m.role or "" for m in group.members}
+    source = {"group_id": str(group.id), "group_name": group.name, "coordination": group.coordination}
+
+    if group.coordination == "hierarchical":
+        lead = await session.get(Agent, group.lead_agent_id) if group.lead_agent_id else None
+        if lead is None or lead.status != "active":
+            raise HTTPException(status_code=400, detail="A hierarchical group needs an active lead agent")
+        # The lead plans and combines with its own model, choosing only among the members.
+        members = [
+            dataclasses.replace(
+                profiles[mid], description=f"Role in this team: {roles[mid]}. {profiles[mid].description}".strip()
+            )
+            if roles[mid] else profiles[mid]
+            for mid in member_ids
+        ]
+        return await _run_with_engine(
+            session, request, "group", members, lead.model_id, len(members), user_id,
+            engine=lambda deps: orchestrate(request, deps),
+        )
+
+    members = [Member(agent_id=mid, name=profiles[mid].name, role=roles[mid]) for mid in member_ids]
+    try:
+        group_plan = fixed_group_plan(group.coordination, members)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    names = {mid: profiles[mid].name for mid in member_ids}
+    return await _run_with_engine(
+        session, request, "group", list(profiles.values()), None, len(members), user_id,
+        engine=lambda deps: run_saved_plan(
+            request, group_plan.plan, group_plan.agent_for_task, names,
+            group_plan.final_task_ids, deps, source=source,
+            reason=f"member of the {group.coordination} group {group.name}",
         ),
     )

@@ -83,3 +83,4 @@ DAILY LOGS
 - Built the Workflow canvas with React Flow: node palette, Node Inspector, check, save, load and test runs with green or red nodes
 - Ran Waiter then General Assistant as a saved workflow: 3 biryanis and 2 kheers = 2550 PKR
 - Problem: the Waiter guessed a biryani price (750 instead of 650). Fixed by telling it in the node instruction to use the menu tool and not to calculate
+- Added edit forms for agents and tools, and fixed the Waiter's prompt so it always uses the menu tool

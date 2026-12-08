@@ -8,6 +8,7 @@ whole engine can be tested with fake models and agents, without a database.
 """
 
 import asyncio
+import json
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -28,6 +29,7 @@ class TaskOutcome:
     latency_ms: int = 0
     prompt_tokens: int = 0  # tokens the agent used for this task
     completion_tokens: int = 0
+    tool_facts: list[str] = field(default_factory=list)  # raw tool results, e.g. menu_lookup -> 650
 
 
 @dataclass
@@ -67,7 +69,10 @@ Reply with JSON only, in this format:
 
 AGGREGATOR_RULES = """You combine the results of several AI agents into one final answer for the user.
 Answer the user's original request directly and briefly. Use only the facts in the task results.
-If a task failed, say what could not be done."""
+Some results are INTERMEDIATE: they were passed on to a later task, which used them.
+Other results are FINAL. If an intermediate and a final result disagree, the FINAL result is correct,
+because the later task worked from the earlier one, often with a tool such as the calculator.
+Never redo or change a calculation yourself. If a task failed, say what could not be done."""
 
 
 def planner_messages(request: str, agents: list[AgentProfile], max_tasks: int) -> list[dict]:
@@ -82,11 +87,27 @@ def planner_messages(request: str, agents: list[AgentProfile], max_tasks: int) -
     ]
 
 
+def tool_fact(step_input: dict, step_output: dict, limit: int = 300) -> str:
+    """One line for one tool call, e.g. demo__menu_lookup {"dish": "kheer"} -> {"price_pkr": 300}."""
+    args = json.dumps(step_input.get("arguments", {}), ensure_ascii=False, default=str)
+    out = json.dumps(step_output.get("output"), ensure_ascii=False, default=str)
+    return f"{step_input.get('tool', 'tool')} {args} -> {out[:limit]}"
+
+
 def task_prompt(request: str, task: Task, results: dict) -> str:
     lines = [f"Overall request: {request}", f"Your task: {task.description}"]
     for dep in task.depends_on:
         result = results.get(dep, {})
         lines.append(f"Result of task {dep}: {result.get('answer') or 'not available'}")
+        facts = result.get("tool_facts") or []
+        if facts:
+            lines.append(f"Exact tool results from task {dep}:")
+            lines.extend(f"- {fact}" for fact in facts)
+    if any(results.get(dep, {}).get("tool_facts") for dep in task.depends_on):
+        lines.append(
+            "Trust the exact tool results over the wording of earlier answers. "
+            "Earlier answers may already contain totals, so build your own numbers from the tool results."
+        )
     lines.append("Do only your task and answer briefly.")
     return "\n".join(lines)
 
@@ -185,30 +206,44 @@ async def aggregator_node(state: OrchestrationState, deps: OrchestratorDeps) -> 
     if final_ids:  # a saved workflow: only the tasks connected to the output node give the answer
         results = {tid: r for tid, r in results.items() if tid in final_ids}
     done = [r for r in results.values() if r["ok"]]
+
+    # Which tasks passed their result on to a later task (intermediate) and which did not (final).
+    used_by: dict[str, list[str]] = {}
+    for task in state["plan"]["tasks"]:
+        for dep in task.get("depends_on", []):
+            used_by.setdefault(dep, []).append(task["id"])
+
     start = time.perf_counter()
+    tokens = (0, 0)
     if not done:
         answer, error = None, "Every task failed"
     elif len(results) == 1:
         answer, error = done[0]["answer"], None
     else:
-        summary = "\n\n".join(
-            f"Task {r['task_id']} ({r['agent_name']}): {r['description']}\n"
-            + (f"Result: {r['answer']}" if r["ok"] else f"Failed: {r['error']}")
-            for r in results.values()
-        )
+        def describe(r: dict) -> str:
+            kind = (f"INTERMEDIATE, used by task {', '.join(used_by[r['task_id']])}"
+                    if r["task_id"] in used_by else "FINAL")
+            body = f"Result: {r['answer']}" if r["ok"] else f"Failed: {r['error']}"
+            return f"Task {r['task_id']} ({r['agent_name']}, {kind}): {r['description']}\n{body}"
+
+        summary = "\n\n".join(describe(r) for r in results.values())
         messages = [
             {"role": "system", "content": AGGREGATOR_RULES},
             {"role": "user", "content": f"Original request: {state['request']}\n\n{summary}"},
         ]
         try:
-            answer, error = (await _ask_model(deps, messages)).text, None
-        except Exception:  # aggregator model failed: join the results instead
-            answer, error = "\n\n".join(r["answer"] for r in done if r["answer"]), None
+            reply = await _ask_model(deps, messages)
+            answer, error, tokens = reply.text, None, (reply.prompt_tokens, reply.completion_tokens)
+        except Exception:  # aggregator model failed: use the final results instead
+            finals = [r for r in done if r["task_id"] not in used_by] or done
+            answer, error = "\n\n".join(r["answer"] for r in finals if r["answer"]), None
     await _emit(deps, "aggregate", {
         "answer": answer,
         "error": error,
         "tasks_ok": len(done),
         "tasks_total": len(results),
+        "prompt_tokens": tokens[0],
+        "completion_tokens": tokens[1],
         "latency_ms": int((time.perf_counter() - start) * 1000),
     })
     return {"answer": answer, "error": error}
@@ -270,15 +305,16 @@ async def run_saved_plan(
     deps: OrchestratorDeps,
     source: dict | None = None,
     use_graph: bool = True,
+    reason: str = "chosen on the workflow canvas",
 ) -> OrchestrationState:
-    """Run a plan whose tasks and agents are already fixed (a saved workflow)."""
+    """Run a plan whose tasks and agents are already fixed (a saved workflow or group)."""
     assignments = [
         {
             "task_id": task["id"],
             "agent_id": agent_for_task[task["id"]],
             "agent_name": agent_names.get(agent_for_task[task["id"]], "unknown agent"),
             "score": None,
-            "reason": "chosen on the workflow canvas",
+            "reason": reason,
         }
         for task in plan["tasks"]
     ]

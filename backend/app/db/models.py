@@ -236,3 +236,40 @@ class Workflow(IdMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     graph: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+
+
+# ---------- 11. agent groups (teams of agents) ----------
+
+class AgentGroup(IdMixin, TimestampMixin, Base):
+    """A team of agents that works on one request together.
+
+    coordination:
+    - sequential: members work in order, each gets the previous member's result
+    - parallel: members work at the same time, their answers are combined
+    - hierarchical: the lead agent splits the request among the members and combines the results
+    """
+
+    __tablename__ = "agent_groups"
+
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    coordination: Mapped[str] = mapped_column(String(20), default="sequential")
+    lead_agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id"), index=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+
+    members: Mapped[list["AgentGroupMember"]] = relationship(
+        back_populates="group", cascade="all, delete-orphan", order_by="AgentGroupMember.position"
+    )
+
+
+class AgentGroupMember(Base):
+    __tablename__ = "agent_group_members"
+
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)  # order for sequential groups
+    role: Mapped[str] = mapped_column(Text, default="")  # what this member does in the group
+
+    group: Mapped[AgentGroup] = relationship(back_populates="members")
