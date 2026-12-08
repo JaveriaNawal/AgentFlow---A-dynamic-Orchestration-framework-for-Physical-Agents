@@ -55,3 +55,6 @@ DAILY LOGS
 - Added login with JWT: email and password give a 12 hour token, passwords stored as scrypt hashes
 - Created the first admin user, and chat runs are now saved under the logged in user, 51 tests pass
 - Login stays optional (AUTH_REQUIRED=false) until the frontend Login page sends the token
+- Added the MCP server registry: connect servers by command (stdio) or URL (Streamable HTTP)
+- The demo MCP server was online with 3 tools over both stdio and Streamable HTTP
+- Discovered its tools and saved them in the tool registry (demo__add_numbers, demo__menu_lookup, demo__reverse_text), 58 tests pass
