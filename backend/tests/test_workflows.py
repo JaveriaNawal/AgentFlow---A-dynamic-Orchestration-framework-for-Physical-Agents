@@ -97,7 +97,7 @@ def run_compiled(use_graph):
 def test_saved_workflow_runs_its_fixed_agents_in_order():
     state, seen, events = run_compiled(use_graph=False)
     assert state["answer"] == "Combined answer"
-    assert events == ["plan", "assign", "task", "task", "task", "aggregate"]
+    assert [k for k in events if k != "task_started"] == ["plan", "assign", "task", "task", "task", "aggregate"]
     assert [name for name, _ in seen][-1] == "General Assistant"  # total runs after prices
     assert "Result of task prices: Waiter done" in seen[-1][1]
 

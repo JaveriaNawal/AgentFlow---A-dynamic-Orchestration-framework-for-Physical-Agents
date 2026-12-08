@@ -6,6 +6,7 @@
     PATCH  /agent-groups/{id}         change a group (sending members replaces the list)
     DELETE /agent-groups/{id}         remove a group (its agents stay)
     POST   /agent-groups/{id}/run     run the group on a request (mode "group")
+    POST   /agent-groups/{id}/run/stream   the same, with live progress as Server Sent Events
 
 Coordination: sequential (in order), parallel (at the same time) or
 hierarchical (the lead agent splits the work among the members).
@@ -22,7 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import OptionalUser
+from app.api.orchestrate import read_run
 from app.api.runs import _run_out
+from app.api.streaming import run_events, sse_response
 from app.db.models import Agent, AgentGroup, AgentGroupMember
 from app.db.session import get_session
 from app.groups.plans import MAX_MEMBERS
@@ -245,3 +248,18 @@ async def run_agent_group(group_id: uuid.UUID, body: GroupRunRequest, session: S
     group = await _get(session, group_id)
     run_id = await run_group(session, group, body.request, user_id=user.id if user else None)
     return await _run_out(session, run_id)
+
+
+@router.post("/{group_id}/run/stream")
+async def run_agent_group_stream(
+    group_id: uuid.UUID, body: GroupRunRequest, session: SessionDep, user: OptionalUser
+):
+    """Live progress: one event per step, then "done" with the whole run (see app/api/streaming.py)."""
+    await _get(session, group_id)  # a wrong id still gives a normal 404
+    user_id = user.id if user else None
+
+    async def start(run_session, listener):
+        group = await _get(run_session, group_id)
+        return await run_group(run_session, group, body.request, user_id=user_id, listener=listener)
+
+    return sse_response(run_events(start, read_run))

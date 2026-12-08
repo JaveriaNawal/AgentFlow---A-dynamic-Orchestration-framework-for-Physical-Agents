@@ -7,6 +7,7 @@
     PATCH  /workflows/{id}         change name, description or graph
     DELETE /workflows/{id}         remove a workflow
     POST   /workflows/{id}/run     run it with a request (mode "workflow")
+    POST   /workflows/{id}/run/stream   the same, with live progress as Server Sent Events
 
 The graph format is in docs/workflow-format.md.
 """
@@ -21,7 +22,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import OptionalUser
+from app.api.orchestrate import read_run
 from app.api.runs import _run_out
+from app.api.streaming import run_events, sse_response
 from app.db.models import Agent, Workflow
 from app.db.session import get_session
 from app.orchestrator.service import run_workflow
@@ -192,3 +195,21 @@ async def run_saved_workflow(
         user_id=user.id if user else None,
     )
     return await _run_out(session, run_id)
+
+
+@router.post("/{workflow_id}/run/stream")
+async def run_saved_workflow_stream(
+    workflow_id: uuid.UUID, body: WorkflowRunRequest, session: SessionDep, user: OptionalUser
+):
+    """Live progress: one event per step, then "done" with the whole run (see app/api/streaming.py)."""
+    await _get(session, workflow_id)  # a wrong id still gives a normal 404
+    user_id = user.id if user else None
+
+    async def start(run_session, listener):
+        workflow = await _get(run_session, workflow_id)
+        return await run_workflow(
+            run_session, workflow, body.request, planner_model_id=body.planner_model_id,
+            user_id=user_id, listener=listener,
+        )
+
+    return sse_response(run_events(start, read_run))

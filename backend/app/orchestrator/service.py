@@ -30,6 +30,9 @@ from app.orchestrator.assigner import AgentProfile
 from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate, run_saved_plan, tool_fact
 from app.workflows.format import WorkflowError, WorkflowGraph, compile_workflow
 
+Listener = Callable[[str, dict], Awaitable[None]]  # gets live events: run_started, plan, task_started ...
+SAVED_STEPS = ("plan", "assign", "task", "aggregate")
+
 
 async def load_agent_profiles(session: AsyncSession) -> list[AgentProfile]:
     agents = (
@@ -87,6 +90,7 @@ async def _run_with_engine(
     max_tasks: int,
     user_id: uuid.UUID | None,
     engine: Callable[[OrchestratorDeps], Awaitable[dict]],
+    listener: Listener | None = None,
 ) -> uuid.UUID:
     """Save a parent run, run the engine with real models and agents, then finish the run."""
     planner = await pick_planner_model(session, planner_model_id)
@@ -104,9 +108,24 @@ async def _run_with_engine(
     step_index = 0
     save_lock = asyncio.Lock()  # parallel tasks must not use the session at the same time
 
+    async def tell(kind: str, data: dict) -> None:
+        if listener is None:
+            return
+        try:
+            await listener(kind, data)
+        except Exception:  # a broken listener must never stop the run
+            pass
+
+    await tell("run_started", {"run_id": str(run_id), "mode": mode, "input": request})
+
     async def save_event(kind: str, data: dict) -> None:
+        if kind not in SAVED_STEPS:  # for example task_started: live only
+            await tell(kind, data)
+            return
         async with save_lock:
             await _save(kind, data)
+            index = step_index
+        await tell(kind, {"step_index": index, **data})
 
     async def _save(kind: str, data: dict) -> None:
         nonlocal step_index
@@ -189,6 +208,7 @@ async def run_orchestration(
     planner_model_id: uuid.UUID | None = None,
     max_tasks: int = 6,
     user_id: uuid.UUID | None = None,
+    listener: Listener | None = None,
 ) -> uuid.UUID:
     """Plan, assign, run and combine. Returns the id of the parent run."""
     agents = await load_agent_profiles(session)
@@ -196,7 +216,7 @@ async def run_orchestration(
         raise HTTPException(status_code=400, detail="There are no active agents to orchestrate")
     return await _run_with_engine(
         session, request, "orchestrated", agents, planner_model_id, max_tasks, user_id,
-        engine=lambda deps: orchestrate(request, deps),
+        engine=lambda deps: orchestrate(request, deps), listener=listener,
     )
 
 
@@ -206,6 +226,7 @@ async def run_workflow(
     request: str,
     planner_model_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
+    listener: Listener | None = None,
 ) -> uuid.UUID:
     """Run a saved workflow: its tasks and agents are fixed, no planner. Returns the parent run id."""
     try:
@@ -230,6 +251,7 @@ async def run_workflow(
             deps,
             source={"workflow_id": str(workflow.id), "workflow_name": workflow.name},
         ),
+        listener=listener,
     )
 
 
@@ -238,6 +260,7 @@ async def run_group(
     group: AgentGroup,
     request: str,
     user_id: uuid.UUID | None = None,
+    listener: Listener | None = None,
 ) -> uuid.UUID:
     """Run an agent group (mode "group"). The group's members must be loaded. Returns the parent run id."""
     profiles = {str(a.id): a for a in await load_agent_profiles(session)}  # active agents only
@@ -264,7 +287,7 @@ async def run_group(
         ]
         return await _run_with_engine(
             session, request, "group", members, lead.model_id, len(members), user_id,
-            engine=lambda deps: orchestrate(request, deps),
+            engine=lambda deps: orchestrate(request, deps), listener=listener,
         )
 
     members = [Member(agent_id=mid, name=profiles[mid].name, role=roles[mid]) for mid in member_ids]
@@ -280,4 +303,5 @@ async def run_group(
             group_plan.final_task_ids, deps, source=source,
             reason=f"member of the {group.coordination} group {group.name}",
         ),
+        listener=listener,
     )

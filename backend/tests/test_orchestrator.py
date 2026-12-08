@@ -134,7 +134,7 @@ def test_full_run_plans_assigns_executes_and_combines():
     assert state["answer"] == "Combined: all tasks done." and state["error"] is None
     assert [name for name, _ in calls["tasks"]] == ["Code Writer", "Code Reviewer"]
     assert "Result of task t1: Code Writer finished" in calls["tasks"][1][1]  # t2 sees t1's result
-    assert calls["events"] == ["plan", "assign", "task", "task", "aggregate"]
+    assert [k for k in calls["events"] if k != "task_started"] == ["plan", "assign", "task", "task", "aggregate"]
     assert deps.usage == {"prompt_tokens": 100, "completion_tokens": 40}  # planner + aggregator
 
 
@@ -171,7 +171,7 @@ def test_langgraph_graph_gives_the_same_result():
     deps, calls = make_deps(text)
     state = asyncio.run(orchestrate("Write and review a sort function", deps))
     assert state["answer"] == "Combined: all tasks done."
-    assert calls["events"] == ["plan", "assign", "task", "task", "aggregate"]
+    assert [k for k in calls["events"] if k != "task_started"] == ["plan", "assign", "task", "task", "aggregate"]
 
 
 def test_run_tokens_include_every_agent_task():

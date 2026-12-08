@@ -177,6 +177,11 @@ async def executor_node(state: OrchestrationState, deps: OrchestratorDeps) -> di
         if failed_deps:
             outcome = TaskOutcome(ok=False, error=f"Skipped because task {failed_deps} failed")
         else:
+            await _emit(deps, "task_started", {  # live progress only, not saved as a step
+                "task_id": task_id,
+                "description": task.description,
+                "agent_name": chosen["agent_name"],
+            })
             try:
                 outcome = await deps.run_task(
                     uuid.UUID(chosen["agent_id"]), task_prompt(state["request"], task, results)
