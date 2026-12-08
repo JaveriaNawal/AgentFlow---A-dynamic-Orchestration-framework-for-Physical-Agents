@@ -78,3 +78,6 @@ DAILY LOGS
 - Connected the Login page to JWT login, so the sidebar shows the signed in user
 - Connected the Dashboard to real counts: 3 agents, 7 tools, 4 MCP servers and a 100% success rate over 17 runs
 - Built the MCP Servers screen: connect a server, discover its tools, test a tool call and create a new server from built in tools
+- Built the Workflow canvas with React Flow: node palette, Node Inspector, check, save, load and test runs with green or red nodes
+- Ran Waiter then General Assistant as a saved workflow: 3 biryanis and 2 kheers = 2550 PKR
+- Problem: the Waiter guessed a biryani price (750 instead of 650). Fixed by telling it in the node instruction to use the menu tool and not to calculate
