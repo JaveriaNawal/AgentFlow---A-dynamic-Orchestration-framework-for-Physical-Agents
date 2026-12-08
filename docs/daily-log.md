@@ -63,6 +63,10 @@ DAILY LOGS
 - MCP tools now run through the tool executor, and agents can use them in chat
 - Created a Waiter agent with the demo__menu_lookup MCP tool: "The chicken karahi costs 1800 PKR and is spicy." (8.2 s)
 - Added managed MCP servers: AgentFlow serves its own built in tools over MCP and starts or stops them from the API, 64 tests pass
+- Added the orchestrator as a LangGraph graph: planner, assigner, parallel executor and aggregator (POST /orchestrate)
+- The assigner chooses agents by capability, tools, cost and latency, and independent tasks run in parallel
+- Problem: the first orchestrated request gave a wrong total (1950 instead of 2550 PKR), because the planner gave the calculation to the Waiter, which has no calculator. Fixed by showing the planner each agent's tools
+- After the fix: prices, total (2550 PKR) and a code review in one request, using 3 agents in 19.6 s, 81 tests pass
 
 
 **Ghazia**
