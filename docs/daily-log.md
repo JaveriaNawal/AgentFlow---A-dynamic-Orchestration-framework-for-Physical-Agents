@@ -93,3 +93,10 @@ DAILY LOGS
 - Ran Waiter then General Assistant as a saved workflow: 3 biryanis and 2 kheers = 2550 PKR
 - Problem: the Waiter guessed a biryani price (750 instead of 650). Fixed by telling it in the node instruction to use the menu tool and not to calculate
 - Added edit forms for agents and tools, and fixed the Waiter's prompt so it always uses the menu tool
+
+## 9 Dec 2026
+
+**Javeria**
+- Finished the planner test with 10 sample requests run 3 times each: 29 of 30 passed, average 4.4 s and 1679 tokens
+- Problem: the karahi request was right only 1 of 5 times (3604, 7200 and "2 people"). Fixed by new planner rules that always use a separate calculation task. It was then right 5 of 5 times
+- Problem: 30 runs in a row hit the Gemini free tier limit. Fixed by a pause between runs
