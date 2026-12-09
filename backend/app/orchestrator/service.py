@@ -26,6 +26,7 @@ from app.db.models import Agent, AgentGroup, LLMModel, Provider, Run, RunStep, W
 from app.groups.plans import Member, fixed_group_plan
 from app.db.session import SessionLocal
 from app.llm.adapter import ProviderConfig, chat_with
+from app.llm.resilience import with_fallbacks
 from app.orchestrator.assigner import AgentProfile
 from app.orchestrator.engine import OrchestratorDeps, TaskOutcome, orchestrate, run_saved_plan, tool_fact
 from app.workflows.format import WorkflowError, WorkflowGraph, compile_workflow
@@ -79,6 +80,28 @@ async def pick_planner_model(session: AsyncSession, model_id: uuid.UUID | None) 
         if model:
             return model
     raise HTTPException(status_code=400, detail="No enabled model can act as the planner")
+
+
+async def local_backup_configs(session: AsyncSession, planner: LLMModel) -> list[ProviderConfig]:
+    """A local model to plan with when the cloud planner keeps failing (Ollama first, then vLLM)."""
+    if planner.provider.name in ("ollama", "vllm"):
+        return []
+    for provider in ("ollama", "vllm"):
+        model = await session.scalar(
+            select(LLMModel)
+            .join(Provider)
+            .options(selectinload(LLMModel.provider))
+            .where(LLMModel.is_enabled.is_(True), Provider.is_enabled.is_(True), Provider.name == provider)
+            .order_by(LLMModel.created_at)
+        )
+        if model:
+            return [ProviderConfig(
+                name=model.provider.name,
+                base_url=model.provider.base_url,
+                model=model.model_name,
+                api_key=_api_key_for(model.provider),
+            )]
+    return []
 
 
 async def _run_with_engine(
@@ -149,8 +172,15 @@ async def _run_with_engine(
         )
         await session.commit()
 
+    backup_cfgs = await local_backup_configs(session, planner)
+
     async def plan_model(messages):
-        return await chat_with(planner_cfg, messages, temperature=0.1, max_tokens=1024)
+        # Retries on 429, 5xx and timeouts, then a local model if the planner still fails.
+        calls = [
+            (lambda cfg=cfg: chat_with(cfg, messages, temperature=0.1, max_tokens=1024))
+            for cfg in [planner_cfg, *backup_cfgs]
+        ]
+        return await with_fallbacks(calls)
 
     async def run_task(agent_id: uuid.UUID, prompt: str) -> TaskOutcome:
         async with SessionLocal() as task_session:  # own session: tasks may run in parallel
