@@ -64,7 +64,8 @@ CASES = [
     Case(8, "What is the price of kheer? Separately, what is 144 divided by 12?", {WAITER, GA},
          ["300", "12"], min_tasks=2, parallel=True, note="two independent tasks"),
     Case(9, "How many people do 2 chicken karahis serve, and what do they cost together?", {WAITER, GA},
-         [("4 people", "four people", "serve 4", "serves 4", "4 persons"), "3600"], min_tasks=2,
+         [("4 people", "four people", "serve 4", "serves 4", "serve: 4", "serves: 4", "people: 4",
+          "servings: 4", "4 persons"), "3600"], min_tasks=2,
          note="menu details then calculator for two numbers"),
     Case(10, "Review this code: for i in range(10): print(i). Also, what is 2 to the power of 10?",
          {REVIEWER, GA}, ["1024"], min_tasks=2, parallel=True, note="review and maths in parallel"),
@@ -92,9 +93,14 @@ class Result:
     run_id: str = ""
 
 
+def plain(text: str) -> str:
+    """Lower case text without the bold and code marks that models add, such as **Servings:** 4."""
+    return text.replace("*", "").replace("`", "").lower()
+
+
 def contains(answer: str, item: str | tuple[str, ...]) -> bool:
     options = item if isinstance(item, tuple) else (item,)
-    return any(option.lower() in answer.lower() for option in options)
+    return any(plain(option) in plain(answer) for option in options)
 
 
 def check(case: Case, attempt: int, run: dict) -> Result:

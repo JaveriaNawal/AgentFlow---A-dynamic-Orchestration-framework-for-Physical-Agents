@@ -78,3 +78,22 @@ def test_people_count_must_be_right():
                      "2 chicken karahis serve 4 people and cost 3600 PKR together.")
     assert not check(case(9), 1, wrong).answer_ok
     assert check(case(9), 1, right).answer_ok
+
+
+def test_bold_labels_are_accepted():
+    for text in (
+        "**Servings:** 4 people **Cost:** PKR 3600",
+        "**Price for 2 chicken karahis:** PKR 3600 **Number of people 2 chicken karahis serve:** 4",
+    ):
+        run = make_run(["t1", "t2"], [["t1"], ["t2"]], ["Waiter", "General Assistant"], text)
+        assert check(case(9), 1, run).answer_ok, text
+
+
+def test_wrong_karahi_numbers_still_fail():
+    for text in (
+        "2 chicken karahis serve 4 people and cost 3604 PKR together.",
+        "2 chicken karahis serve 4 people and cost PKR 7200 together.",
+        "**Servings:** 2 people **Cost:** PKR 3600",
+    ):
+        run = make_run(["t1", "t2"], [["t1"], ["t2"]], ["Waiter", "General Assistant"], text)
+        assert not check(case(9), 1, run).answer_ok, text

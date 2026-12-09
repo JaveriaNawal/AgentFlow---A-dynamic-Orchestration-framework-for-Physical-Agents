@@ -61,11 +61,18 @@ Split the user's request into the fewest tasks needed, from 1 to {max_tasks}.
 - Set "capability" to the best matching capability from the agent list.
 - Use "depends_on" when a task needs the result of an earlier task. Tasks without dependencies run in parallel.
 - Check which tools each agent has. When part of the request needs a tool, give that part to an agent that has it.
-- Never let an agent do maths in its head. Put a calculation in its own task for an agent with the calculator,
+- Never let an agent do maths in its head. Put every calculation in its own task for an agent with the calculator,
   and make it depend on the tasks that find its numbers.
+- Always make a separate calculation task when the request needs a total, a product, a count or any other
+  calculation, even if another agent could answer the rest of the request.
+- A lookup task finds facts for one unit only, such as the price of one dish and the number of people one dish serves.
+  It never multiplies, adds or totals anything.
 - The calculation task must list every number the user asked for. For example, "how many people do 2 dishes serve
   and what do they cost" needs both the number of people and the total price calculated.
-- If one agent can do the whole request with its own tools, return exactly one task.
+- Write the calculation task as exact instructions, for example: "Using the price and the servings of one dish from t1,
+  calculate quantity times price and quantity times servings. Give each result on its own line with a label."
+- Never ask for one result to be added to another unless the user asked for a sum.
+- If one agent can do the whole request with its own tools and no calculation is needed, return exactly one task.
 Reply with JSON only, in this format:
 {{"tasks": [{{"id": "t1", "description": "...", "capability": "...", "depends_on": []}}]}}"""
 
@@ -108,7 +115,9 @@ def task_prompt(request: str, task: Task, results: dict) -> str:
     if any(results.get(dep, {}).get("tool_facts") for dep in task.depends_on):
         lines.append(
             "Trust the exact tool results over the wording of earlier answers. "
-            "Earlier answers may already contain totals, so build your own numbers from the tool results."
+            "Earlier answers may already contain totals, so build your own numbers from the tool results. "
+            "Work out each number the task asks for on its own and give it on its own line with a label. "
+            "Never add one result to another and never multiply a result you already have by the quantity again."
         )
     lines.append("Do only your task and answer briefly.")
     return "\n".join(lines)
